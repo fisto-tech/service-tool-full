@@ -37,7 +37,7 @@ export default function Sidebar() {
     if (user) setLoggedInUser(user);
   }, []);
 
-  const isAdmin = loggedInUser?.department === "Admin";
+  const isAdmin = loggedInUser?.role === "Admin" || loggedInUser?.department === "Admin";
 
   const navItems = [
     {
