@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
-import { User, Mail, Calendar, Briefcase, Lock, ShieldCheck, ArrowLeft, Phone, Image, IndianRupee, Activity, Tag, Users } from "lucide-react";
+import { User, Mail, Calendar, Briefcase, Lock, ShieldCheck, ArrowLeft, Phone, Image, IndianRupee, Activity, Tag, Users, Eye, EyeOff } from "lucide-react";
 import logo from "../../public/Akira_logo.webp";
 
 const departments = [
@@ -37,6 +37,9 @@ const RegisterPage = () => {
     confirmPassword: "",
     profilePicture: null,
   });
+
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -302,13 +305,20 @@ const RegisterPage = () => {
                     <div className="relative">
                       <Lock size={"1.2vw"} className="absolute top-1/2 -translate-y-1/2 left-3 text-gray-400 group-focus-within:text-blue-500 transition-colors" />
                       <input
-                        type="password"
+                        type={showPassword ? "text" : "password"}
                         name="password"
                         value={formData.password}
                         onChange={handleInputChange}
-                        className="w-full pl-[2.5vw] md:pl-[2.2vw] text-[1vw] md:text-[0.85vw] pr-[1vw] py-[0.6vw] md:py-[0.5vw] border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all outline-none"
+                        className="w-full pl-[2.5vw] md:pl-[2.2vw] text-[1vw] md:text-[0.85vw] pr-[3vw] py-[0.6vw] md:py-[0.5vw] border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all outline-none"
                         placeholder="Create password"
                       />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="absolute top-1/2 -translate-y-1/2 right-3 text-gray-400 hover:text-blue-500 transition-colors focus:outline-none"
+                      >
+                        {showPassword ? <EyeOff size={"1.2vw"} /> : <Eye size={"1.2vw"} />}
+                      </button>
                     </div>
                   </div>
 
@@ -319,13 +329,20 @@ const RegisterPage = () => {
                     <div className="relative">
                       <Lock size={"1.2vw"} className="absolute top-1/2 -translate-y-1/2 left-3 text-gray-400 group-focus-within:text-blue-500 transition-colors" />
                       <input
-                        type="password"
+                        type={showConfirmPassword ? "text" : "password"}
                         name="confirmPassword"
                         value={formData.confirmPassword}
                         onChange={handleInputChange}
-                        className="w-full pl-[2.5vw] md:pl-[2.2vw] text-[1vw] md:text-[0.85vw] pr-[1vw] py-[0.6vw] md:py-[0.5vw] border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all outline-none"
+                        className="w-full pl-[2.5vw] md:pl-[2.2vw] text-[1vw] md:text-[0.85vw] pr-[3vw] py-[0.6vw] md:py-[0.5vw] border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all outline-none"
                         placeholder="Confirm password"
                       />
+                      <button
+                        type="button"
+                        onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                        className="absolute top-1/2 -translate-y-1/2 right-3 text-gray-400 hover:text-blue-500 transition-colors focus:outline-none"
+                      >
+                        {showConfirmPassword ? <EyeOff size={"1.2vw"} /> : <Eye size={"1.2vw"} />}
+                      </button>
                     </div>
                   </div>
 

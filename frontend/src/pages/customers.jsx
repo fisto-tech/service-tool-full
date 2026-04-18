@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
+import axios from "axios";
 import * as XLSX from "xlsx";
 import {
   Search,
@@ -25,10 +26,11 @@ import {
 import { motion, AnimatePresence } from "framer-motion";
 import { useNotification } from "../components/NotificationContext";
 
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 const STORAGE_KEY = "customer_db_grouped_v5";
 const PARTY_TYPES_KEY = "party_types_v3";
 const PRODUCT_SEGMENTS_KEY = "product_segments_v1";
-const COLUMN_VIS_KEY = "customer_db_col_visibility_v1";
+const COLUMN_VIS_KEY = "customer_db_col_visibility";
 const ITEMS_PER_PAGE = 10;
 
 // ── Column definitions (must match SystemSettingsPage) ────────────────────────
@@ -44,9 +46,10 @@ const CUSTOMER_DB_COLUMNS = [
   { key: "districtCity", label: "District/City" },
 ];
 
-function loadColVisibility() {
+async function loadColVisibility() {
   try {
-    const stored = JSON.parse(localStorage.getItem(COLUMN_VIS_KEY) || "{}");
+    const res = await axios.get(`${API_URL}/master/settings/${COLUMN_VIS_KEY}`);
+    const stored = res.data || {};
     const def = Object.fromEntries(
       CUSTOMER_DB_COLUMNS.map((c) => [c.key, true]),
     );
@@ -74,9 +77,9 @@ function AutocompleteInput({ value, onChange, suggestions, placeholder, classNam
   const inputRef = useRef(null);
 
   const filtered = useMemo(() => {
-    if (!value) return suggestions.slice(0, 8);
+    if (!value) return suggestions.slice(0, 15);
     const lower = value.toLowerCase();
-    return suggestions.filter((s) => s.toLowerCase().includes(lower)).slice(0, 8);
+    return suggestions.filter((s) => s.toLowerCase().includes(lower)).slice(0, 15);
   }, [value, suggestions]);
 
   useEffect(() => {
@@ -178,7 +181,8 @@ const CustomerDatabase = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [filterType, setFilterType] = useState("All");
   const [partyTypes, setPartyTypes] = useState([]);
-  const [colVis, setColVis] = useState(loadColVisibility());
+  const [colVis, setColVis] = useState({});
+  const [segments, setSegments] = useState([]);
 
   const [selectedItems, setSelectedItems] = useState(new Set());
   const [currentPage, setCurrentPage] = useState(1);
@@ -210,6 +214,7 @@ const CustomerDatabase = () => {
       },
     ],
   });
+  const [uploadResult, setUploadResult] = useState(null);
   const fileInputRef = useRef(null);
 
   // ── Edit State ──────────────────────────────────────────────────────────────
@@ -230,28 +235,36 @@ const CustomerDatabase = () => {
     };
   }, []);
 
-  useEffect(() => {
-    const loadPartyTypes = () => {
-      try {
-        const s = localStorage.getItem(PARTY_TYPES_KEY);
-        if (s) {
-          const p = JSON.parse(s);
-          if (p.length > 0) return p;
-        }
-      } catch {}
-      return [
+  // Reload data
+  const fetchData = async () => {
+    try {
+      const [ptRes, dbRes, colRes, segRes] = await Promise.all([
+        axios.get(`${API_URL}/master/party-types`),
+        axios.get(`${API_URL}/master/customers`),
+        axios.get(`${API_URL}/master/settings/${COLUMN_VIS_KEY}`),
+        axios.get(`${API_URL}/master/product-segments`)
+      ]);
+      
+      const normalizedPT = ptRes.data.map(t => ({ ...t, id: t.id || t._id }));
+      setPartyTypes(normalizedPT.length ? normalizedPT : [
         { id: 1, name: "OEM" },
         { id: 2, name: "End Customer" },
-      ];
-    };
-    setPartyTypes(loadPartyTypes());
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored) {
-      try {
-        const p = JSON.parse(stored);
-        setData(p.sort((a, b) => a.partyCode.localeCompare(b.partyCode)));
-      } catch {}
+      ]);
+      
+      setData(dbRes.data.sort((a, b) => a.partyCode.localeCompare(b.partyCode)));
+      
+      const defCols = Object.fromEntries(CUSTOMER_DB_COLUMNS.map((c) => [c.key, true]));
+      setColVis({ ...defCols, ...(colRes.data || {}) });
+
+      setSegments(segRes.data);
+
+    } catch (err) {
+      console.error("Failed to fetch data", err);
     }
+  };
+
+  useEffect(() => {
+    fetchData();
   }, []);
 
   useEffect(() => {
@@ -259,12 +272,16 @@ const CustomerDatabase = () => {
       setNewEntry((p) => ({ ...p, partyType: partyTypes[0].name }));
   }, [partyTypes]);
 
-  const saveToStorage = (nd) => {
-    const sorted = [...nd].sort((a, b) =>
-      a.partyCode.localeCompare(b.partyCode),
-    );
-    setData(sorted);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(sorted));
+  const saveToStorage = async (nd) => {
+    try {
+      await axios.post(`${API_URL}/master/customers/bulk`, { customers: nd });
+      const sorted = [...nd].sort((a, b) =>
+        a.partyCode.localeCompare(b.partyCode),
+      );
+      setData(sorted);
+    } catch (err) {
+      toast("Failed to save to backend", "error");
+    }
   };
 
   const cleanStr = (str) =>
@@ -287,13 +304,39 @@ const CustomerDatabase = () => {
 
   const uniqueSegments = useMemo(() => {
     const s = new Set();
-    try {
-      const master = JSON.parse(localStorage.getItem(PRODUCT_SEGMENTS_KEY) || "[]");
-      master.forEach((x) => s.add(x.name));
-    } catch {}
+    segments.forEach((x) => s.add(x.name));
     data.forEach((item) => { if (item.productSegment) s.add(item.productSegment); });
     return Array.from(s).sort();
+  }, [data, segments]);
+
+  const uniqueItemDescriptions = useMemo(() => {
+    const s = new Set();
+    data.forEach((item) => { if (item.itemDescription) s.add(item.itemDescription); });
+    return Array.from(s).sort();
   }, [data]);
+
+  // Filtered districts based on selected state in Add Modal
+  const addModalDistricts = useMemo(() => {
+    const d = new Set();
+    data.forEach((item) => {
+      if (item.districtCity && (!newEntry.state || item.state === newEntry.state)) {
+        d.add(item.districtCity);
+      }
+    });
+    return Array.from(d).sort();
+  }, [data, newEntry.state]);
+
+  // Filtered districts based on selected state in Edit Modal
+  const editModalDistricts = useMemo(() => {
+    if (!editEntry) return [];
+    const d = new Set();
+    data.forEach((item) => {
+      if (item.districtCity && (!editEntry.state || item.state === editEntry.state)) {
+        d.add(item.districtCity);
+      }
+    });
+    return Array.from(d).sort();
+  }, [data, editEntry?.state]);
 
   // Party code & description suggestions
   const uniquePartyCodes = useMemo(() => {
@@ -428,94 +471,61 @@ const CustomerDatabase = () => {
       ),
     });
 
-  const handleManualSubmit = (e) => {
+  const handleManualSubmit = async (e) => {
     e.preventDefault();
-
-    // Separate existing items (being updated) vs new items
     const existingItems = newEntry.items.filter((it) => it._existing);
     const newItems = newEntry.items.filter((it) => !it._existing);
-
-    // Validate new items for duplicate item codes
-    const dups = newItems.filter((ni) =>
-      data.some(
-        (d) =>
-          cleanStr(d.itemCode) === cleanStr(ni.itemCode) &&
-          // allow if it was already linked to this party (shouldn't happen for new, but safety)
-          d.partyCode !== newEntry.partyCode,
-      ),
-    );
-    if (dups.length > 0) {
-      toast(`Item Code "${dups[0].itemCode}" already exists in another party!`, "error");
-      return;
-    }
-
-    // Also check new items against existing items of same party
-    const existingCodes = new Set(existingItems.map((it) => cleanStr(it.itemCode)));
-    const dupInNew = newItems.filter((ni) => ni.itemCode && existingCodes.has(cleanStr(ni.itemCode)));
-    if (dupInNew.length > 0) {
-      toast(`Item Code "${dupInNew[0].itemCode}" already exists for this party!`, "error");
-      return;
-    }
-
-    // Validate warranty for new items only (existing items validated in edit flow)
-    const invalidWarranty = newItems.find((item) => {
-      if (!item.itemCode) return false; // skip blank rows
-      const val = Number(item.warrantyPeriodDays);
-      return item.warrantyPeriodDays === "" || isNaN(val) || val < 0;
-    });
-    if (invalidWarranty) {
-      toast(`Invalid Warranty for Item "${invalidWarranty.itemCode || "Unknown"}". Must be a non-negative number.`, "error");
-      return;
-    }
-
-    // Filter out completely blank new item rows
     const validNewItems = newItems.filter((item) => item.itemCode && item.itemCode.trim());
 
-    if (validNewItems.length === 0 && existingItems.length === 0) {
-      toast("Please add at least one item.", "error");
-      return;
+    try {
+      const partyCode = newEntry.partyCode;
+      
+      // Update rows in backend
+      const updatedExistingRows = existingItems.map((item) => ({
+        partyCode: newEntry.partyCode,
+        partyDescription: newEntry.partyDescription,
+        partyType: newEntry.partyType,
+        state: newEntry.state,
+        districtCity: newEntry.districtCity,
+        productSegment: item.productSegment,
+        itemCode: item.itemCode,
+        itemDescription: item.itemDescription,
+        warrantyPeriodDays: item.warrantyPeriodDays,
+      }));
+
+      const newRows = validNewItems.map((item) => ({
+        partyCode: newEntry.partyCode,
+        partyDescription: newEntry.partyDescription,
+        partyType: newEntry.partyType,
+        state: newEntry.state,
+        districtCity: newEntry.districtCity,
+        productSegment: item.productSegment,
+        itemCode: item.itemCode,
+        itemDescription: item.itemDescription,
+        warrantyPeriodDays: Number(item.warrantyPeriodDays),
+      }));
+
+      // In manual submit, we replace all rows for THIS party
+      const otherData = data.filter((d) => d.partyCode !== partyCode);
+      const finalData = [...otherData, ...updatedExistingRows, ...newRows];
+      
+      await axios.post(`${API_URL}/master/customers/bulk`, { customers: finalData });
+      
+      setData(finalData.sort((a,b) => a.partyCode.localeCompare(b.partyCode)));
+
+      setShowAddModal(false);
+      setNewEntry({
+        partyCode: "",
+        partyDescription: "",
+        partyType: partyTypes[0]?.name || "",
+        state: "",
+        districtCity: "",
+        items: [{ productSegment: "", itemCode: "", itemDescription: "", warrantyPeriodDays: "", _existing: false }],
+      });
+      toast("Customer saved successfully!", "success");
+    } catch (err) {
+      toast("Failed to save customer", "error");
     }
-
-    // Remove all rows for this party, then re-add existing (possibly edited) + new
-    const partyCode = newEntry.partyCode;
-    const otherData = data.filter((d) => d.partyCode !== partyCode);
-
-    // Re-build existing rows with updated party-level info
-    const updatedExistingRows = existingItems.map((item) => ({
-      partyCode: newEntry.partyCode,
-      partyDescription: newEntry.partyDescription,
-      partyType: newEntry.partyType,
-      state: newEntry.state,
-      districtCity: newEntry.districtCity,
-      productSegment: item.productSegment,
-      itemCode: item.itemCode,
-      itemDescription: item.itemDescription,
-      warrantyPeriodDays: item.warrantyPeriodDays,
-    }));
-
-    const newRows = validNewItems.map((item) => ({
-      partyCode: newEntry.partyCode,
-      partyDescription: newEntry.partyDescription,
-      partyType: newEntry.partyType,
-      state: newEntry.state,
-      districtCity: newEntry.districtCity,
-      productSegment: item.productSegment,
-      itemCode: item.itemCode,
-      itemDescription: item.itemDescription,
-      warrantyPeriodDays: Number(item.warrantyPeriodDays),
-    }));
-
-    saveToStorage([...otherData, ...updatedExistingRows, ...newRows]);
-    setShowAddModal(false);
-    setNewEntry({
-      partyCode: "",
-      partyDescription: "",
-      partyType: partyTypes[0]?.name || "",
-      state: "",
-      districtCity: "",
-      items: [{ productSegment: "", itemCode: "", itemDescription: "", warrantyPeriodDays: "", _existing: false }],
-    });
-    toast("Customer saved successfully!", "success");
   };
 
   // ── Edit handlers ──────────────────────────────────────────────────────────
@@ -574,58 +584,35 @@ const CustomerDatabase = () => {
     }
   };
 
-  const handleEditSubmit = (e) => {
+  const handleEditSubmit = async (e) => {
     e.preventDefault();
-
-    // Validate warranty for all items
-    const invalidWarranty = editEntry.items.find((item) => {
-      const val = Number(item.warrantyPeriodDays);
-      return item.warrantyPeriodDays === "" || isNaN(val) || val < 0;
-    });
-    if (invalidWarranty) {
-      toast(`Invalid Warranty for Item "${invalidWarranty.itemCode || "Unknown"}". Must be a non-negative number.`, "error");
-      return;
-    }
-
-    // Check for duplicate item codes within this party
-    const codes = editEntry.items.map((it) => cleanStr(it.itemCode));
-    const hasDupInParty = codes.some((c, i) => codes.indexOf(c) !== i);
-    if (hasDupInParty) {
-      toast("Duplicate item codes found within this party!", "error");
-      return;
-    }
-
-    // Check for duplicate item codes in other parties (excluding original item codes of this party)
-    const originalCodes = new Set(editEntry.items.map((it) => cleanStr(it._originalItemCode || "")));
     const otherData = data.filter((d) => d.partyCode !== editingPartyCode);
-    const otherCodes = new Set(otherData.map((d) => cleanStr(d.itemCode)));
+    try {
+      const updatedRows = editEntry.items
+        .filter((it) => it.itemCode && it.itemCode.trim())
+        .map((item) => ({
+          partyCode: editEntry.partyCode,
+          partyDescription: editEntry.partyDescription,
+          partyType: editEntry.partyType,
+          state: editEntry.state,
+          districtCity: editEntry.districtCity,
+          productSegment: item.productSegment,
+          itemCode: item.itemCode,
+          itemDescription: item.itemDescription,
+          warrantyPeriodDays: Number(item.warrantyPeriodDays),
+        }));
 
-    const conflicting = editEntry.items.find(
-      (it) => !originalCodes.has(cleanStr(it.itemCode)) && otherCodes.has(cleanStr(it.itemCode)),
-    );
-    if (conflicting) {
-      toast(`Item Code "${conflicting.itemCode}" already exists in another party!`, "error");
-      return;
+      const finalData = [...otherData, ...updatedRows];
+      await axios.post(`${API_URL}/master/customers/bulk`, { customers: finalData });
+      
+      setData(finalData.sort((a,b) => a.partyCode.localeCompare(b.partyCode)));
+
+      setEditingPartyCode(null);
+      setEditEntry(null);
+      toast("Customer updated successfully!", "success");
+    } catch (err) {
+      toast("Failed to update customer", "error");
     }
-
-    const updatedRows = editEntry.items
-      .filter((it) => it.itemCode && it.itemCode.trim())
-      .map((item) => ({
-        partyCode: editEntry.partyCode,
-        partyDescription: editEntry.partyDescription,
-        partyType: editEntry.partyType,
-        state: editEntry.state,
-        districtCity: editEntry.districtCity,
-        productSegment: item.productSegment,
-        itemCode: item.itemCode,
-        itemDescription: item.itemDescription,
-        warrantyPeriodDays: Number(item.warrantyPeriodDays),
-      }));
-
-    saveToStorage([...otherData, ...updatedRows]);
-    setEditingPartyCode(null);
-    setEditEntry(null);
-    toast("Customer updated successfully!", "success");
   };
 
   // ── Upload handlers ────────────────────────────────────────────────────────
@@ -672,45 +659,62 @@ const CustomerDatabase = () => {
       }
       let hIdx = -1;
       for (let i = 0; i < Math.min(rawData.length, 20); i++) {
-        if (rawData[i].some((c) => cleanStr(c).includes("partycode"))) {
+        const row = rawData[i];
+        if (row && row.some((c) => {
+          const s = cleanStr(c);
+          return s.includes("partycode") || s.includes("itemcode") || s.includes("partytype") || s.includes("productsegment");
+        })) {
           hIdx = i;
           break;
         }
       }
       if (hIdx === -1) {
-        toast("Missing required 'Party Code' column in the Excel file", "error");
+        toast("Could not find the header row. Please ensure 'Party Code' or 'Item Code' columns exist.", "error");
         setUploadStep(1);
         return;
       }
-      const hr = rawData[hIdx];
-      const gci = (kws) =>
-        hr.findIndex((c) => {
-          const s = String(c).toLowerCase().replace(/[^a-z]/g, "");
-          return kws.every((k) => s.includes(k));
-        });
-      const idxPC = gci(["party", "code"]),
-        idxPD = gci(["party", "desc"]) !== -1 ? gci(["party", "desc"]) : gci(["party", "name"]);
-      let idxPT = gci(["party", "type"]);
+
+      const headers = rawData[hIdx].map(h => 
+        String(h || "")
+          .toLowerCase()
+          .trim()
+          .replace(/\s+/g, " ")
+      );
+      const gci = (possibilities) => headers.findIndex(h => possibilities.some(p => h.includes(p)));
+      
+      const idxPC = gci(["party code", "customer code", "partycode", "client code", "p code"]);
+      const idxPD = gci(["party description", "party desc", "customer desc", "partyname", "customer name", "party name", "client name", "description of party"]);
+      let idxPT = gci(["party type", "customer type", "category"]);
       if (idxPT === -1) idxPT = gci(["type"]);
-      const idxPS = gci(["product", "segment"]),
-        idxIC = gci(["item", "code"]),
-        idxID = gci(["item", "desc"]),
-        idxWP = gci(["warranty", "period"]);
-      const idxSt = gci(["state"]),
-        idxDC = gci(["district"]) !== -1 ? gci(["district"]) : gci(["city"]);
+      
+      const idxPS = gci(["product segment", "segment", "product line"]);
+      const idxIC = gci(["item code", "product code", "part code", "material code", "itemcode"]);
+      const idxID = gci(["item description", "item desc", "product desc", "material desc", "item description", "product description"]);
+      const idxWP = gci(["warranty period in days", "warranty period", "warranty", "period", "days"]);
+      const idxSt = gci(["state", "province"]);
+      const idxDC = gci(["district/city", "district", "city", "location", "town"]);
+
+      if (idxPC === -1 || idxIC === -1) {
+        toast(`Missing required columns: ${idxPC === -1 ? 'Party Code ' : ''}${idxIC === -1 ? 'Item Code' : ''}`, "error");
+        setUploadStep(1);
+        return;
+      }
+
+      console.log("Column Mapping Indices:", { idxPC, idxPD, idxPT, idxPS, idxIC, idxID, idxWP, idxSt, idxDC });
+
       const processed = rawData.slice(hIdx + 1).map((row) => {
         let pType = idxPT !== -1 ? row[idxPT] : "";
         if (pType && typeof pType === "string") pType = pType.trim();
         if (!pType) pType = partyTypes[0]?.name || "OEM";
         return {
-          partyCode: idxPC !== -1 ? String(row[idxPC]).trim() : "",
-          partyDescription: idxPD !== -1 ? String(row[idxPD]).trim() : "",
+          partyCode: idxPC !== -1 ? String(row[idxPC] || "").trim() : "",
+          partyDescription: idxPD !== -1 ? String(row[idxPD] || "").trim() : "",
           partyType: pType,
-          state: idxSt !== -1 ? String(row[idxSt]).trim() : "",
-          districtCity: idxDC !== -1 ? String(row[idxDC]).trim() : "",
-          productSegment: idxPS !== -1 ? row[idxPS] : "",
-          itemCode: idxIC !== -1 ? row[idxIC] : "",
-          itemDescription: idxID !== -1 ? row[idxID] : "",
+          state: idxSt !== -1 ? String(row[idxSt] || "").trim() : "",
+          districtCity: idxDC !== -1 ? String(row[idxDC] || "").trim() : "",
+          productSegment: idxPS !== -1 ? String(row[idxPS] || "").trim() : "",
+          itemCode: idxIC !== -1 ? String(row[idxIC] || "").trim() : "",
+          itemDescription: idxID !== -1 ? String(row[idxID] || "").trim() : "",
           warrantyPeriodDays: idxWP !== -1 ? row[idxWP] : "",
         };
       });
@@ -723,11 +727,16 @@ const CustomerDatabase = () => {
   const validateData = (rows) => {
     const validRows = [], issues = [];
     let validCount = 0;
+    let skippedCount = 0;
     const existing = new Set(data.map((d) => cleanStr(d.itemCode)));
     const fileCodes = new Set();
     rows.forEach((row, idx) => {
-      if (!row.partyCode && !row.partyDescription && !row.itemCode) return;
       const rn = idx + 2;
+      // Skip truly empty rows
+      if (!row.partyCode && !row.partyDescription && !row.itemCode) {
+        skippedCount++;
+        return;
+      }
       if (!row.partyCode) {
         issues.push({ id: `err-p-${idx}`, row: rn, type: "error", message: "Missing Party Code" });
         return;
@@ -757,22 +766,32 @@ const CustomerDatabase = () => {
     setValidationResult({
       total: rows.length,
       valid: validCount,
+      skipped: skippedCount,
       duplicates: issues.filter((i) => i.type === "duplicate").length,
       errors: issues.filter((i) => i.type === "error").length,
       validRows,
       issues,
     });
   };
-  const commitData = () => {
-    saveToStorage([...validationResult.validRows, ...data]);
-    setUploadStep(4);
+  const commitData = async () => {
+    try {
+      const resp = await axios.post(`${API_URL}/master/customers/bulk-add`, { customers: validationResult.validRows });
+      setUploadResult(resp.data);
+      // Refresh the data from backend to ensure we have the exact state
+      await fetchData();
+      setUploadStep(4);
+    } catch (err) {
+      console.error("Upload error:", err);
+      toast(err.response?.data?.message || "Failed to upload data to backend", "error");
+    }
   };
   const resetUpload = () => {
     setShowUploadModal(false);
     setTimeout(() => {
       setUploadStep(1);
       setUploadProgress(0);
-      setValidationResult(null);
+      setValidationResult({ total: 0, valid: 0, duplicates: 0, errors: 0, validRows: [], issues: [] });
+      setUploadResult(null);
     }, 300);
   };
 
@@ -798,10 +817,36 @@ const CustomerDatabase = () => {
       type: "danger",
     });
     if (confirmed) {
-      const count = selectedItems.size;
-      saveToStorage(data.filter((i) => !selectedItems.has(i.itemCode)));
-      setSelectedItems(new Set());
-      toast(`${count} items deleted successfully`);
+      try {
+        const itemCodes = Array.from(selectedItems);
+        await axios.post(`${API_URL}/master/customers/bulk-delete`, { itemCodes });
+        setData(data.filter((i) => !selectedItems.has(i.itemCode)));
+        setSelectedItems(new Set());
+        toast(`${itemCodes.length} items deleted successfully`);
+      } catch (err) {
+        toast("Failed to delete items", "error");
+      }
+    }
+  };
+
+  const handleDeleteParty = async (partyCode) => {
+    const party = partyLookupByCode[partyCode];
+    if (!party) return;
+    const confirmed = await confirm({
+      title: "Delete Customer",
+      message: `Are you sure you want to delete "${party.partyDescription}" and all its ${party.items.length} items?`,
+      confirmText: "Yes, Delete All",
+      type: "danger",
+    });
+    if (confirmed) {
+      try {
+        const itemCodes = party.items.map((it) => it.itemCode);
+        await axios.post(`${API_URL}/master/customers/bulk-delete`, { itemCodes });
+        setData(data.filter((d) => d.partyCode !== partyCode));
+        toast("Customer and items deleted successfully");
+      } catch (err) {
+        toast("Failed to delete customer", "error");
+      }
     }
   };
 
@@ -1056,13 +1101,22 @@ const CustomerDatabase = () => {
                           rowSpan={rowSpan}
                           className="border-r-[1.5px] border-gray-300 text-center align-middle bg-white"
                         >
-                          <button
-                            onClick={() => openEditModal(row.partyCode)}
-                            className="inline-flex items-center justify-center p-[0.4vw] rounded-[0.3vw] hover:bg-blue-50 text-gray-400 hover:text-blue-600 transition-colors cursor-pointer"
-                            title="Edit Party"
-                          >
-                            <Edit2 className="w-[1vw] h-[1vw]" />
-                          </button>
+                          <div className="flex items-center gap-[0.15vw] px-[.5vw]">
+                            <button
+                              onClick={() => openEditModal(row.partyCode)}
+                              className="inline-flex items-center justify-center p-[0.4vw] rounded-[0.3vw] hover:bg-blue-50 text-gray-400 hover:text-blue-600 transition-colors cursor-pointer"
+                              title="Edit Party"
+                            >
+                              <Edit2 className="w-[1vw] h-[1vw]" />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteParty(row.partyCode)}
+                              className="inline-flex items-center justify-center p-[0.4vw] rounded-[0.3vw] hover:bg-red-50 text-gray-400 hover:text-red-600 transition-colors cursor-pointer"
+                              title="Delete Party"
+                            >
+                              <Trash2 className="w-[1vw] h-[1vw]" />
+                            </button>
+                          </div>
                         </td>
                       ) : null}
                     </tr>
@@ -1200,7 +1254,7 @@ const CustomerDatabase = () => {
                       <AutocompleteInput
                         value={newEntry.districtCity}
                         onChange={(val) => setNewEntry({ ...newEntry, districtCity: val })}
-                        suggestions={uniqueDistricts}
+                        suggestions={addModalDistricts}
                         placeholder="e.g. Coimbatore"
                         className="border p-[0.6vw] rounded-[0.4vw] bg-white focus:ring-2 ring-blue-100 outline-none w-full"
                       />
@@ -1259,12 +1313,13 @@ const CustomerDatabase = () => {
                           </div>
                           <div className="flex-[2] flex flex-col gap-[0.3vw]">
                             {idx === 0 && <label className="text-[0.75vw] text-gray-500">Description</label>}
-                            <input
+                            <AutocompleteInput
                               required={!isExisting}
                               value={item.itemDescription}
-                              onChange={(e) => handleItemChange(idx, "itemDescription", e.target.value)}
-                              className="border p-[0.5vw] rounded-[0.3vw] text-[0.85vw]"
+                              onChange={(val) => handleItemChange(idx, "itemDescription", val)}
+                              suggestions={uniqueItemDescriptions}
                               placeholder="Description"
+                              className="border p-[0.5vw] rounded-[0.3vw] text-[0.85vw] w-full"
                             />
                           </div>
                           <div className="flex-[0.7] flex flex-col gap-[0.3vw]">
@@ -1393,7 +1448,7 @@ const CustomerDatabase = () => {
                       <AutocompleteInput
                         value={editEntry.districtCity}
                         onChange={(val) => setEditEntry({ ...editEntry, districtCity: val })}
-                        suggestions={uniqueDistricts}
+                        suggestions={editModalDistricts}
                         placeholder="e.g. Coimbatore"
                         className="border p-[0.6vw] rounded-[0.4vw] bg-white focus:ring-2 ring-blue-100 outline-none w-full"
                       />
@@ -1597,22 +1652,36 @@ const CustomerDatabase = () => {
                 )}
                 {uploadStep === 4 && (
                   <div className="flex flex-col items-center justify-center h-full w-full">
-                    <h3 className="text-[1.6vw] font-bold text-gray-800 mb-[0.5vw]">Import Successful!</h3>
-                    <p className="text-[0.9vw] text-gray-500 mb-[2.5vw]">Your customer database has been successfully updated.</p>
-                    <div className="grid grid-cols-3 gap-[1.5vw] w-full max-w-[35vw] mb-[3vw]">
+                    <h3 className="text-[1.6vw] font-bold text-gray-800 mb-[0.5vw]">Import Summary</h3>
+                    <p className="text-[0.9vw] text-gray-500 mb-[2.5vw]">The import process is complete.</p>
+                    <div className="grid grid-cols-3 gap-[1.5vw] w-full max-w-[35vw] mb-[2vw]">
                       <div className="bg-green-50 border border-green-100 rounded-[0.6vw] p-[1.2vw] flex flex-col items-center">
-                        <span className="text-[1.8vw] font-bold text-green-700">{validationResult.valid}</span>
-                        <span className="text-[0.75vw] font-semibold text-green-600 uppercase tracking-wide">Records Added</span>
+                        <span className="text-[1.8vw] font-bold text-green-700">
+                          {uploadResult?.insertedCount || 0}
+                        </span>
+                        <span className="text-[0.75vw] font-semibold text-green-600 uppercase tracking-wide">New Records</span>
                       </div>
                       <div className="bg-blue-50 border border-blue-100 rounded-[0.6vw] p-[1.2vw] flex flex-col items-center">
-                        <span className="text-[1.8vw] font-bold text-blue-600">{validationResult.duplicates}</span>
-                        <span className="text-[0.75vw] font-semibold text-blue-500 uppercase tracking-wide">Duplicates Skipped</span>
+                        <span className="text-[1.8vw] font-bold text-blue-600">
+                          {uploadResult 
+                            ? (validationResult.duplicates + (uploadResult.duplicateCount || 0))
+                            : validationResult.duplicates
+                          }
+                        </span>
+                        <span className="text-[0.75vw] font-semibold text-blue-500 uppercase tracking-wide">Already in DB</span>
                       </div>
                       <div className="bg-red-50 border border-red-100 rounded-[0.6vw] p-[1.2vw] flex flex-col items-center">
                         <span className="text-[1.8vw] font-bold text-red-600">{validationResult.errors}</span>
-                        <span className="text-[0.75vw] font-semibold text-red-500 uppercase tracking-wide">Failed Rows</span>
+                        <span className="text-[0.75vw] font-semibold text-red-500 uppercase tracking-wide">Errors</span>
                       </div>
                     </div>
+
+                    {uploadResult?.insertedCount === 0 && (uploadResult?.duplicateCount > 0 || validationResult.duplicates > 0) && (
+                      <p className="text-[0.85vw] text-blue-600 mb-[2vw] bg-blue-50 px-[1.5vw] py-[0.5vw] rounded-full border border-blue-100">
+                        Notice: All uploaded records already exist in the database.
+                      </p>
+                    )}
+
                     <button
                       onClick={resetUpload}
                       className="px-[3vw] py-[0.8vw] text-[0.9vw] font-medium border border-gray-300 rounded-[0.4vw] hover:bg-gray-50 cursor-pointer"

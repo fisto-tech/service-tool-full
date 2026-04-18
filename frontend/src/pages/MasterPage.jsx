@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import axios from "axios";
 import { useNotification } from "../components/NotificationContext";
 import {
   Settings,
@@ -42,8 +43,10 @@ const SERVICE_MATERIAL_ESCALATION_KEY = "service_material_escalation_v1";
 const CUSTOMER_DB_KEY = "customer_db_grouped_v5";
 export const COLUMN_VIS_KEY = "customer_db_col_visibility_v1";
 
+const API_URL = import.meta.env.VITE_API_URL;
+
 // ── Default dept flow ─────────────────────────────────────────────────────────
-const DEFAULT_DEPTS = ["Support Engineer", "Service Engineer", "R&D"];
+const DEFAULT_DEPTS = ["Support Engineers", "Service Engineers", "R&D"];
 
 // ── Column definitions (shared with CustomerDatabase) ─────────────────────────
 export const CUSTOMER_DB_COLUMNS = [
@@ -189,14 +192,14 @@ const LEVEL_BG_LIGHT = [
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function loadEmployees() {
   try {
-    return JSON.parse(localStorage.getItem(EMPLOYEES_KEY) || "[]");
+    return JSON.parse(sessionStorage.getItem("all_employees") || "[]");
   } catch {
     return [];
   }
 }
 function loadCustomerDb() {
   try {
-    return JSON.parse(localStorage.getItem(CUSTOMER_DB_KEY) || "[]");
+    return JSON.parse(sessionStorage.getItem("customer_db") || "[]");
   } catch {
     return [];
   }
@@ -276,22 +279,34 @@ const PartyTypesSection = ({ partyTypes, setPartyTypes }) => {
   const [newTypeName, setNewTypeName] = useState("");
   const [editingType, setEditingType] = useState(null);
 
-  const save = (types) => {
-    setPartyTypes(types);
-    localStorage.setItem(PARTY_TYPES_KEY, JSON.stringify(types));
+  const save = async (types) => {
+    try {
+      // For bulk save if needed, but here we usually do individual
+      setPartyTypes(types);
+    } catch (err) {
+      toast("Failed to update UI", "error");
+    }
   };
 
-  const handleAdd = () => {
+  const handleAdd = async () => {
     const t = newTypeName.trim();
     if (!t) return;
     if (partyTypes.some((x) => x.name.toLowerCase() === t.toLowerCase())) {
       toast("Category already exists!", "error");
       return;
     }
-    save([...partyTypes, { id: Date.now(), name: t }]);
-    setNewTypeName("");
+    try {
+      const res = await axios.post(`${API_URL}/master/party-types`, { name: t });
+      const newItem = { ...res.data, id: res.data._id };
+      setPartyTypes([...partyTypes, newItem]);
+      setNewTypeName("");
+      toast("Category added successfully");
+    } catch (err) {
+      toast("Failed to add category", "error");
+    }
   };
-  const handleUpdate = () => {
+
+  const handleUpdate = async () => {
     if (!editingType?.name?.trim()) return;
     const t = editingType.name.trim();
     if (
@@ -303,27 +318,25 @@ const PartyTypesSection = ({ partyTypes, setPartyTypes }) => {
       toast("Category already exists!", "error");
       return;
     }
-    const old = partyTypes.find((x) => x.id === editingType.id)?.name;
-    save(
-      partyTypes.map((x) => (x.id === editingType.id ? { ...x, name: t } : x)),
-    );
-    if (old && old !== t) {
-      const db = loadCustomerDb();
-      localStorage.setItem(
-        CUSTOMER_DB_KEY,
-        JSON.stringify(
-          db.map((r) => (r.partyType === old ? { ...r, partyType: t } : r)),
-        ),
+    try {
+      const res = await axios.put(`${API_URL}/master/party-types/${editingType._id || editingType.id}`, { name: t });
+      const updatedItem = { ...res.data, id: res.data._id };
+      setPartyTypes(
+        partyTypes.map((x) => (x.id === editingType.id || x._id === editingType._id ? updatedItem : x)),
       );
+      setEditingType(null);
+      toast("Category updated");
+    } catch (err) {
+      toast("Failed to update category", "error");
     }
-    setEditingType(null);
   };
-  const handleDelete = async (id) => {
+
+  const handleDelete = async (id, mongoId) => {
     if (partyTypes.length === 1) {
       toast("Cannot delete the last category!", "warning");
       return;
     }
-    const type = partyTypes.find((t) => t.id === id);
+    const type = partyTypes.find((t) => t.id === id || t._id === mongoId);
     const usageCount = loadCustomerDb().filter((r) => r.partyType === type.name).length;
 
     const confirmed = await confirm({
@@ -347,22 +360,14 @@ const PartyTypesSection = ({ partyTypes, setPartyTypes }) => {
     });
 
     if (confirmed) {
-      const remaining = partyTypes.filter((t) => t.id !== id);
-      save(remaining);
-      if (usageCount > 0) {
-        const db = loadCustomerDb();
-        localStorage.setItem(
-          CUSTOMER_DB_KEY,
-          JSON.stringify(
-            db.map((r) =>
-              r.partyType === type.name
-                ? { ...r, partyType: remaining[0]?.name || "" }
-                : r,
-            ),
-          ),
-        );
+      try {
+        await axios.delete(`${API_URL}/master/party-types/${mongoId || id}`);
+        const remaining = partyTypes.filter((t) => t.id !== id && t._id !== mongoId);
+        setPartyTypes(remaining);
+        toast("Category deleted successfully");
+      } catch (err) {
+        toast("Failed to delete category", "error");
       }
-      toast("Category deleted successfully");
     }
   };
 
@@ -390,7 +395,7 @@ const PartyTypesSection = ({ partyTypes, setPartyTypes }) => {
                     key={type.id}
                     className="flex items-center gap-[0.8vw] px-[0.9vw] py-[0.65vw] hover:bg-slate-50 border-b border-slate-100 last:border-0 group transition-colors"
                   >
-                    {editingType?.id === type.id ? (
+                    {editingType && (editingType._id === type._id || editingType.id === type.id) ? (
                       <div className="flex flex-1 items-center gap-[0.5vw]">
                         <input
                           autoFocus
@@ -437,7 +442,7 @@ const PartyTypesSection = ({ partyTypes, setPartyTypes }) => {
                           <button
                             type="button"
                             onClick={() =>
-                              setEditingType({ id: type.id, name: type.name })
+                              setEditingType({ id: type.id, _id: type._id, name: type.name })
                             }
                             className="p-[0.35vw] text-blue-500 hover:bg-blue-50 rounded-[0.25vw] cursor-pointer"
                           >
@@ -445,7 +450,7 @@ const PartyTypesSection = ({ partyTypes, setPartyTypes }) => {
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleDelete(type.id)}
+                            onClick={() => handleDelete(type.id, type._id)}
                             className="p-[0.35vw] text-red-400 hover:bg-red-50 rounded-[0.25vw] cursor-pointer"
                             disabled={partyTypes.length === 1}
                           >
@@ -516,42 +521,55 @@ const ProductSegmentsSection = ({ segments, setSegments }) => {
   const [editingSegment, setEditingSegment] = useState(null);
   const db = loadCustomerDb();
 
-  const save = (items) => {
+  const save = async (items) => {
     setSegments(items);
-    localStorage.setItem(PRODUCT_SEGMENTS_KEY, JSON.stringify(items));
   };
 
-  const handleAdd = () => {
+  const handleAdd = async () => {
     const t = newSegmentName.trim();
     if (!t) return;
     if (segments.some((x) => x.name.toLowerCase() === t.toLowerCase())) {
       toast("Segment already exists!", "error");
       return;
     }
-    save([...segments, { id: Date.now(), name: t }]);
-    setNewSegmentName("");
+    try {
+      const res = await axios.post(`${API_URL}/master/product-segments`, { name: t });
+      const newItem = { ...res.data, id: res.data._id };
+      setSegments([...segments, newItem]);
+      setNewSegmentName("");
+      toast("Segment added");
+    } catch (err) {
+      toast("Failed to add segment", "error");
+    }
   };
 
-  const handleUpdate = () => {
+  const handleUpdate = async () => {
     if (!editingSegment?.name?.trim()) return;
     const t = editingSegment.name.trim();
     if (
       segments.some(
         (x) =>
-          x.id !== editingSegment.id && x.name.toLowerCase() === t.toLowerCase(),
+          x.id !== editingSegment.id && x._id !== editingSegment._id && x.name.toLowerCase() === t.toLowerCase(),
       )
     ) {
       toast("Segment already exists!", "error");
       return;
     }
-    save(
-      segments.map((x) => (x.id === editingSegment.id ? { ...x, name: t } : x)),
-    );
-    setEditingSegment(null);
+    try {
+      const res = await axios.put(`${API_URL}/master/product-segments/${editingSegment._id || editingSegment.id}`, { name: t });
+      const updatedItem = { ...res.data, id: res.data._id };
+      setSegments(
+        segments.map((x) => (x.id === editingSegment.id || x._id === editingSegment._id ? updatedItem : x)),
+      );
+      setEditingSegment(null);
+      toast("Segment updated");
+    } catch (err) {
+      toast("Failed to update segment", "error");
+    }
   };
 
-  const handleDelete = async (id) => {
-    const segment = segments.find((s) => s.id === id);
+  const handleDelete = async (id, mongoId) => {
+    const segment = segments.find((s) => s.id === id || s._id === mongoId);
     const db = loadCustomerDb();
     const usageCount = db.filter((r) => r.productSegment === segment.name).length;
 
@@ -576,8 +594,13 @@ const ProductSegmentsSection = ({ segments, setSegments }) => {
     });
 
     if (confirmed) {
-      save(segments.filter((s) => s.id !== id));
-      toast("Product segment removed");
+      try {
+        await axios.delete(`${API_URL}/master/product-segments/${mongoId || id}`);
+        setSegments(segments.filter((s) => s.id !== id && s._id !== mongoId));
+        toast("Product segment removed");
+      } catch (err) {
+        toast("Failed to delete segment", "error");
+      }
     }
   };
 
@@ -603,7 +626,7 @@ const ProductSegmentsSection = ({ segments, setSegments }) => {
                     key={seg.id}
                     className="flex items-center gap-[0.8vw] px-[0.9vw] py-[0.65vw] hover:bg-slate-50 border-b border-slate-100 last:border-0 group transition-colors"
                   >
-                    {editingSegment?.id === seg.id ? (
+                    {editingSegment && (editingSegment._id === seg._id || editingSegment.id === seg.id) ? (
                       <div className="flex-1 flex gap-2">
                         <input
                           autoFocus
@@ -648,14 +671,14 @@ const ProductSegmentsSection = ({ segments, setSegments }) => {
                         <div className="flex gap-[0.3vw] opacity-0 group-hover:opacity-100 transition-opacity">
                           <button
                             onClick={() =>
-                              setEditingSegment({ id: seg.id, name: seg.name })
+                              setEditingSegment({ id: seg.id, _id: seg._id, name: seg.name })
                             }
                             className="p-[0.35vw] text-blue-500 hover:bg-blue-50 rounded-[0.25vw] cursor-pointer"
                           >
                             <Edit2 className="w-[0.85vw] h-[0.85vw]" />
                           </button>
                           <button
-                            onClick={() => handleDelete(seg.id)}
+                            onClick={() => handleDelete(seg.id, seg._id)}
                             className="p-[0.35vw] text-red-400 hover:bg-red-50 rounded-[0.25vw] cursor-pointer"
                           >
                             <Trash2 className="w-[0.85vw] h-[0.85vw]" />
@@ -703,51 +726,45 @@ const ServiceMaterialEscalationSection = ({ departments }) => {
   const [showPicker, setShowPicker] = useState(false);
 
   useEffect(() => {
-    try {
-      const s = JSON.parse(
-        localStorage.getItem(SERVICE_MATERIAL_ESCALATION_KEY) || "[]",
-      );
-      if (s.length === 0) {
-        const defaults = DEFAULT_DEPTS.map((dept) => ({
-          dept,
-          engineerIds: [],
-          durationHours: 2,
-          durationMins: 0,
-        }));
-        setFlow(defaults);
-        setOrigFlow(JSON.parse(JSON.stringify(defaults)));
-      } else {
-        setFlow(s);
-        setOrigFlow(JSON.parse(JSON.stringify(s)));
+    const fetchSLA = async () => {
+      try {
+        const res = await axios.get(`${API_URL}/master/escalation-flows`);
+        const s = res.data.find(f => f.type === "Service Material")?.steps || [];
+        if (s.length === 0) {
+          const defaults = DEFAULT_DEPTS.map((dept) => ({
+            dept,
+            engineerIds: [],
+            durationHours: 2,
+            durationMins: 0,
+          }));
+          setFlow(defaults);
+          setOrigFlow(JSON.parse(JSON.stringify(defaults)));
+        } else {
+          setFlow(s);
+          setOrigFlow(JSON.parse(JSON.stringify(s)));
+        }
+      } catch (err) {
+        toast("Failed to load Service Material SLA", "error");
       }
-    } catch {
-      const defaults = DEFAULT_DEPTS.map((dept) => ({
-        dept,
-        engineerIds: [],
-        durationHours: 2,
-        durationMins: 0,
-      }));
-      setFlow(defaults);
-      setOrigFlow(defaults);
-    }
+    };
+    fetchSLA();
   }, []);
 
   useEffect(() => {
     setHasChanges(JSON.stringify(flow) !== JSON.stringify(origFlow));
   }, [flow, origFlow]);
 
-  const handleSave = () => {
-    localStorage.setItem(SERVICE_MATERIAL_ESCALATION_KEY, JSON.stringify(flow));
-    const allFlows = JSON.parse(
-      localStorage.getItem(ESCALATION_FLOWS_KEY) || "{}",
-    );
-    allFlows["Service Material"] = flow;
-    localStorage.setItem(ESCALATION_FLOWS_KEY, JSON.stringify(allFlows));
-    setOrigFlow(JSON.parse(JSON.stringify(flow)));
-    setHasChanges(false);
-    setSaved(true);
-    toast("Service Material SLA saved");
-    setTimeout(() => setSaved(false), 2500);
+  const handleSave = async () => {
+    try {
+      await axios.post(`${API_URL}/master/escalation-flows`, { type: "Service Material", steps: flow });
+      setOrigFlow(JSON.parse(JSON.stringify(flow)));
+      setHasChanges(false);
+      setSaved(true);
+      toast("Service Material SLA saved");
+      setTimeout(() => setSaved(false), 2500);
+    } catch (err) {
+      toast("Failed to save SLA", "error");
+    }
   };
 
   const handleReset = async () => {
@@ -922,10 +939,15 @@ const ColumnVisibilitySection = ({ colVis, setColVis }) => {
     setColVis(all);
   };
 
-  const handleSave = () => {
-    localStorage.setItem(COLUMN_VIS_KEY, JSON.stringify(colVis));
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+  const handleSave = async () => {
+    try {
+      await axios.post(`${API_URL}/master/settings`, { key: COLUMN_VIS_KEY, value: colVis });
+      setSaved(true);
+      toast("Column visibility saved");
+      setTimeout(() => setSaved(false), 2000);
+    } catch (err) {
+      toast("Failed to save visibility settings", "error");
+    }
   };
 
   const visibleCount = Object.values(colVis).filter(Boolean).length;
@@ -1049,12 +1071,13 @@ const ColumnVisibilitySection = ({ colVis, setColVis }) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // EngineerPicker
 // ─────────────────────────────────────────────────────────────────────────────
-const EngineerPicker = ({ dept, selectedIds, otherLevelsIds = [], onChange }) => {
+const EngineerPicker = ({ dept, employees = [], selectedIds, otherLevelsIds = [], onChange }) => {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const pickerRef = useRef(null);
-  const allEmps = loadEmployees();
-  const deptEngs = allEmps.filter((e) => e.department === dept);
+  const deptEngs = employees.filter((e) => 
+    (e.department || "").trim().toLowerCase() === (dept || "").trim().toLowerCase()
+  );
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -1313,6 +1336,7 @@ const StepCard = ({
   step,
   index,
   total,
+  employees = [],
   availableToSwitch,
   allUsedEngineerIds, // New prop
   onUpdate,
@@ -1324,7 +1348,9 @@ const StepCard = ({
   onDragEnd,
   isDragOver,
 }) => {
-  const deptEngs = loadEmployees().filter((e) => e.department === step.dept);
+  const deptEngs = employees.filter((e) => 
+    (e.department || "").trim().toLowerCase() === (step.dept || "").trim().toLowerCase()
+  );
   const hasWarning = deptEngs.length === 0;
   const durHours = step.durationHours ?? 2;
   const durMins = step.durationMins ?? 0;
@@ -1401,6 +1427,7 @@ const StepCard = ({
         <div className="flex-1">
           <EngineerPicker
             dept={step.dept}
+            employees={employees}
             selectedIds={step.engineerIds || []}
             otherLevelsIds={allUsedEngineerIds.filter(id => !(step.engineerIds || []).includes(id))} // Critical cross-check!
             onChange={(ids) => onUpdate({ ...step, engineerIds: ids })}
@@ -1431,7 +1458,7 @@ const StepCard = ({
 // ─────────────────────────────────────────────────────────────────────────────
 // FlowEditor
 // ─────────────────────────────────────────────────────────────────────────────
-const FlowEditor = ({ steps, departments, onChange }) => {
+const FlowEditor = ({ steps, departments, employees = [], onChange }) => {
   const [dragIdx, setDragIdx] = useState(null);
   const [dragOver, setDragOver] = useState(null);
   const [showPicker, setShowPicker] = useState(false);
@@ -1479,6 +1506,7 @@ const FlowEditor = ({ steps, departments, onChange }) => {
             step={step}
             index={i}
             total={steps.length}
+            employees={employees}
             availableToSwitch={availableToSwitch(step.dept)}
             allUsedEngineerIds={allUsedEngineerIds}
             onUpdate={(u) => updateStep(i, u)}
@@ -1505,7 +1533,7 @@ const FlowEditor = ({ steps, departments, onChange }) => {
           <div className="absolute top-full left-0 w-full mt-[0.3vw] bg-white border border-slate-200 shadow-lg rounded-[0.4vw] z-20 overflow-hidden">
             {availableToAdd.map((dept) => {
               const cnt = loadEmployees().filter(
-                (e) => e.department === dept,
+                (e) => (e.department || "").trim().toLowerCase() === (dept || "").trim().toLowerCase(),
               ).length;
               return (
                 <div
@@ -1534,8 +1562,7 @@ const FlowEditor = ({ steps, departments, onChange }) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // ChainPreview — now shows duration badges
 // ─────────────────────────────────────────────────────────────────────────────
-const ChainPreview = ({ steps }) => {
-  const employees = loadEmployees();
+const ChainPreview = ({ steps, employees = [] }) => {
   const fmtDur = (h, m) => {
     if (!h && !m) return null;
     if (h === 0) return `${m}m`;
@@ -1556,7 +1583,7 @@ const ChainPreview = ({ steps }) => {
         <div className="flex flex-col gap-[0.5vw]">
           {steps.map((step, i) => {
             const deptEngs = employees.filter(
-              (e) => e.department === step.dept,
+              (e) => (e.department || "").trim().toLowerCase() === (step.dept || "").trim().toLowerCase(),
             );
             const selEngs = deptEngs.filter((e) =>
               step.engineerIds?.includes(e.userId),
@@ -1637,7 +1664,7 @@ const ChainPreview = ({ steps }) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // EscalationSection
 // ─────────────────────────────────────────────────────────────────────────────
-const EscalationSection = ({ partyTypes, segments, flows, setFlows, departments }) => {
+const EscalationSection = ({ partyTypes, segments, flows, setFlows, departments, employees }) => {
   const { toast, confirm } = useNotification();
   const [expandedType, setExpandedType] = useState(null);
   const [selectedSegment, setSelectedSegment] = useState({}); // { partyTypeId: segmentName }
@@ -1646,10 +1673,20 @@ const EscalationSection = ({ partyTypes, segments, flows, setFlows, departments 
   const [origFlows, setOrigFlows] = useState({});
 
   useEffect(() => {
-    try {
-      const s = JSON.parse(localStorage.getItem(ESCALATION_FLOWS_KEY) || "{}");
-      setOrigFlows(JSON.parse(JSON.stringify(s)));
-    } catch {}
+    const fetchFlows = async () => {
+      try {
+        const res = await axios.get(`${API_URL}/master/escalation-flows`);
+        const s = {};
+        res.data.forEach(f => {
+          if (f.type !== "Service Material") s[f.type] = f.steps;
+        });
+        setOrigFlows(JSON.parse(JSON.stringify(s)));
+        setFlows(s);
+      } catch (err) {
+        toast("Failed to load escalation flows", "error");
+      }
+    };
+    fetchFlows();
   }, []);
   useEffect(() => {
     setHasChanges(JSON.stringify(flows) !== JSON.stringify(origFlows));
@@ -1657,14 +1694,15 @@ const EscalationSection = ({ partyTypes, segments, flows, setFlows, departments 
 
   const getFlowKey = (partyName, segmentName = "Default") => `${partyName}|${segmentName || "Default"}`;
 
-  const getFlow = (partyName, segName) =>
-    flows[getFlowKey(partyName, segName)] ??
-    DEFAULT_DEPTS.map((dept) => ({
+  const getFlow = (partyName, segName) => {
+    const key = getFlowKey(partyName, segName);
+    return flows[key] || DEFAULT_DEPTS.map((dept) => ({
       dept,
       engineerIds: [],
       durationHours: 2,
       durationMins: 0,
     }));
+  };
 
   const updateFlow = (partyName, segName, steps) =>
     setFlows((prev) => ({ ...prev, [getFlowKey(partyName, segName)]: steps }));
@@ -1680,13 +1718,20 @@ const EscalationSection = ({ partyTypes, segments, flows, setFlows, departments 
       })),
     }));
 
-  const handleSave = () => {
-    localStorage.setItem(ESCALATION_FLOWS_KEY, JSON.stringify(flows));
-    setOrigFlows(JSON.parse(JSON.stringify(flows)));
-    setHasChanges(false);
-    setSaved(true);
-    toast("Escalation flows saved successfully");
-    setTimeout(() => setSaved(false), 2500);
+  const handleSave = async () => {
+    try {
+      const promises = Object.entries(flows).map(([type, steps]) => 
+        axios.post(`${API_URL}/master/escalation-flows`, { type, steps })
+      );
+      await Promise.all(promises);
+      setOrigFlows(JSON.parse(JSON.stringify(flows)));
+      setHasChanges(false);
+      setSaved(true);
+      toast("Escalation flows saved successfully");
+      setTimeout(() => setSaved(false), 2500);
+    } catch (err) {
+      toast("Failed to save flows", "error");
+    }
   };
   const handleResetAll = async () => {
     const confirmed = await confirm({
@@ -1869,11 +1914,12 @@ const EscalationSection = ({ partyTypes, segments, flows, setFlows, departments 
                           <FlowEditor
                             steps={steps}
                             departments={departments}
+                            employees={employees}
                             onChange={(s) => updateFlow(type.name, curSeg, s)}
                           />
                         </div>
                         <div className="col-span-2 flex flex-col gap-[0.8vw]">
-                          <ChainPreview steps={steps} />
+                          <ChainPreview steps={steps} employees={employees} />
                           <div className="bg-slate-50/80 border border-slate-200 rounded-[0.5vw] p-[0.7vw]">
                             <h4 className="text-[0.72vw] font-bold text-slate-600 mb-[0.4vw]">
                               Legend
@@ -1934,64 +1980,63 @@ const SystemSettingsPage = () => {
   const [partyTypes, setPartyTypes] = useState([]);
   const [segments, setSegments] = useState([]);
   const [flows, setFlows] = useState({});
+  const [origFlows, setOrigFlows] = useState({});
+  const [employees, setEmployees] = useState([]);
   const [departments, setDepartments] = useState([]);
   const [colVis, setColVis] = useState({ ...DEFAULT_COL_VIS });
 
   useEffect(() => {
-    try {
-      const pt = JSON.parse(localStorage.getItem(PARTY_TYPES_KEY) || "[]");
-      setPartyTypes(
-        pt.length
-          ? pt
-          : [
-              { id: 1, name: "OEM" },
-              { id: 2, name: "End Customer" },
-            ],
-      );
-    } catch {
-      setPartyTypes([
-        { id: 1, name: "OEM" },
-        { id: 2, name: "End Customer" },
-      ]);
-    }
-    try {
-      const emps = JSON.parse(localStorage.getItem(EMPLOYEES_KEY) || "[]");
-      const depts = [...new Set(emps.map((e) => e.department).filter(Boolean))];
-      setDepartments([...new Set([...DEFAULT_DEPTS, ...depts])]);
-    } catch {
-      setDepartments([...DEFAULT_DEPTS]);
-    }
-    try {
-      const s = JSON.parse(localStorage.getItem(ESCALATION_FLOWS_KEY) || "{}");
-      setFlows(s);
-    } catch {
-      setFlows({});
-    }
-    try {
-      const segs = JSON.parse(
-        localStorage.getItem(PRODUCT_SEGMENTS_KEY) || "[]",
-      );
-      const db = loadCustomerDb();
-      const currentNames = new Set(segs.map((s) => s.name.toLowerCase()));
-      const merged = [...segs];
-      const dbSegs = [
-        ...new Set(db.map((r) => r.productSegment).filter(Boolean)),
-      ];
+    const fetchMasterData = async () => {
+      try {
+        const [ptRes, segRes, flowRes, empRes, colRes, dbRes] = await Promise.all([
+          axios.get(`${API_URL}/master/party-types`),
+          axios.get(`${API_URL}/master/product-segments`),
+          axios.get(`${API_URL}/master/escalation-flows`),
+          axios.get(`${API_URL}/auth/employees`), // Fetch employees from backend
+          axios.get(`${API_URL}/master/settings/${COLUMN_VIS_KEY}`),
+          axios.get(`${API_URL}/master/customers`)
+        ]);
 
-      dbSegs.forEach((ds) => {
-        if (!currentNames.has(ds.toLowerCase())) {
-          merged.push({
-            id: `db-${ds}-${Date.now()}`,
-            name: ds,
-            isFromDb: true,
-          });
+        // Party Types
+        const normalizedPT = ptRes.data.map(t => ({ ...t, id: t.id || t._id }));
+        setPartyTypes(normalizedPT.length ? normalizedPT : [
+          { id: 1, name: "OEM" },
+          { id: 2, name: "End Customer" },
+        ]);
+
+        // Product Segments
+        setSegments(segRes.data.map(s => ({ ...s, id: s.id || s._id })));
+
+        // Escalation Flows
+        const s = {};
+        flowRes.data.forEach(f => {
+          if (f.type !== "Service Material") s[f.type] = f.steps;
+        });
+        setFlows(s);
+        setOrigFlows(JSON.parse(JSON.stringify(s)));
+
+        // Departments from Employees
+        const emps = empRes.data;
+        setEmployees(emps);
+        sessionStorage.setItem("all_employees", JSON.stringify(emps));
+        const depts = [...new Set(emps.map((e) => e.department).filter(Boolean))];
+        setDepartments([...new Set([...DEFAULT_DEPTS, ...depts])]);
+
+        // Column Visibility
+        if (colRes.data) {
+          setColVis(colRes.data);
+        } else {
+          setColVis({ ...DEFAULT_COL_VIS });
         }
-      });
-      setSegments(merged);
-    } catch {
-      setSegments([]);
-    }
-    setColVis(loadColVisibility());
+
+        // Customer DB
+        sessionStorage.setItem("customer_db", JSON.stringify(dbRes.data));
+
+      } catch (err) {
+        console.error("Failed to fetch master data", err);
+      }
+    };
+    fetchMasterData();
   }, []);
 
   const TAB_ICONS = {
@@ -2090,6 +2135,7 @@ const SystemSettingsPage = () => {
               flows={flows}
               setFlows={setFlows}
               departments={departments}
+              employees={employees}
             />
           </div>
         )}

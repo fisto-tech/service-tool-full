@@ -316,13 +316,12 @@ const LoginPage = () => {
                 Demo Credentials:
               </p>
               <p className="text-[0.7vw] text-blue-600">
-                Admin User ID: <span className="font-mono"> Fisto</span> &nbsp;|&nbsp;
-                Password: <span className="font-mono">1234</span>
+                Admin User ID: <span className="text-black font-bold"> ak12</span> &nbsp;|&nbsp;
+                Password: <span className="text-black font-bold">123456</span>
               </p>
               <p className="text-[0.7vw] text-blue-600">
-                User IDs: <span className="font-mono">Fisto1</span> –{" "}
-                <span className="font-mono">Fisto8</span> &nbsp;|&nbsp;
-                Password: <span className="font-mono">1234</span>
+                User IDs: <span className="text-black font-bold"> AK1234</span> &nbsp;|&nbsp;
+                Password: <span className="text-black font-bold">123456</span>
               </p>
             </div>
           </div>

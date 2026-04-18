@@ -72,7 +72,12 @@ const loginUser = async (emailOrUserId, password) => {
   }
 };
 
+const getUsers = async () => {
+  return await User.find({}).select('-password');
+};
+
 module.exports = {
   registerUser,
   loginUser,
+  getUsers,
 };

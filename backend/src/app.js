@@ -3,6 +3,7 @@ const cors = require('cors');
 const logger = require('./utils/logger');
 
 const authRoutes = require('./routes/auth.routes');
+const masterRoutes = require('./routes/master.routes');
 
 const app = express();
 
@@ -14,6 +15,7 @@ app.use(logger);
 
 // Routes
 app.use('/api/auth', authRoutes);
+app.use('/api/master', masterRoutes);
 
 // Root route
 app.get('/', (req, res) => {
