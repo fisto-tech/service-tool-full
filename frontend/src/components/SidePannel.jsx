@@ -1,4 +1,4 @@
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useState, useEffect, createContext, useContext } from "react";
 import DashboardIcon from "../assets/SidePannelLogos/Dashboard.svg";
 import AccessIcon from "../assets/SidePannelLogos/access.png";
@@ -26,6 +26,7 @@ export function useSidebar() {
 
 export default function Sidebar() {
   const location = useLocation();
+  const navigate = useNavigate(); // Hook for programmatic navigation
   const [loggedInUser, setLoggedInUser] = useState(null);
   const { isCollapsed, setIsCollapsed } = useSidebar();
   const [hoveredItem, setHoveredItem] = useState(null);
@@ -123,20 +124,17 @@ export default function Sidebar() {
     );
   };
 
-  // ✅ FIX 1: Auto-open sub-menu based on current route
-  // ✅ FIX 2: Close sub-menu when navigating to a non-sub-item route
+  // Auto-open sub-menu based on current route
   useEffect(() => {
     const activeParent = findActiveParent();
     if (activeParent) {
-      // Current route belongs to a sub-menu → keep it open
       setOpenMenu(activeParent.path);
     } else {
-      // Current route is a standalone tab → close any open sub-menu
       setOpenMenu(null);
     }
   }, [location.pathname]);
 
-  // ✅ FIX 3: When sidebar expands, re-open the sub-menu if a sub-item is active
+  // When sidebar expands, re-open the sub-menu if a sub-item is active
   useEffect(() => {
     if (!isCollapsed) {
       const activeParent = findActiveParent();
@@ -149,25 +147,31 @@ export default function Sidebar() {
   const activeFilter =
     "invert(32%) sepia(98%) saturate(2000%) hue-rotate(200deg) brightness(99%) contrast(95%)";
 
-  const isActive = (path) => location.pathname.startsWith(path);
-
-  const isSubItemActive = (subItem, parentPath) => {
-    if (subItem.path === parentPath) {
-      return location.pathname === subItem.path;
+  // Check if parent is active (either exact match or one of its children is active)
+  const isActive = (item) => {
+    if (location.pathname === item.path) return true;
+    if (item.subItems) {
+      return item.subItems.some((sub) => location.pathname === sub.path);
     }
-    return location.pathname === subItem.path;
+    return false;
   };
 
   const handleMenuClick = (item, e) => {
-    if (item.subItems) {
-      // ✅ Parent with sub-items: toggle sub-menu, don't navigate
+    if (item.subItems && item.subItems.length > 0) {
+      // Prevents the default Link behavior
       e.preventDefault();
-      setOpenMenu(openMenu === item.path ? null : item.path);
+      
+      // Open the menu
+      setOpenMenu(item.path);
+      
+      // Expand sidebar if it's collapsed
       if (isCollapsed) {
         setIsCollapsed(false);
       }
+
+      // NEW LOGIC: Automatically navigate to the first sub-item
+      navigate(item.subItems[0].path);
     } else {
-      // ✅ FIX 1: Standalone tab clicked → close any open sub-menu
       setOpenMenu(null);
     }
   };
@@ -203,7 +207,7 @@ export default function Sidebar() {
           {navItems
             .filter((item) => item.show)
             .map((item, index) => {
-              const active = isActive(item.path);
+              const active = isActive(item);
               const hasSubItems = Boolean(item.subItems);
               const isSubMenuOpen = openMenu === item.path;
 
@@ -270,7 +274,6 @@ export default function Sidebar() {
                       {item.label}
                     </span>
 
-                    {/* Sub-item count badge + chevron */}
                     {hasSubItems && !isCollapsed && (
                       <div className="flex items-center gap-[0.3vw] flex-shrink-0">
                         <span
@@ -305,7 +308,7 @@ export default function Sidebar() {
                     )}
                   </Link>
 
-                  {/* Card Stack Sub-menu */}
+                  {/* Sub-menu Section */}
                   {hasSubItems && (
                     <div
                       className={`overflow-hidden transition-all duration-400 ease-[cubic-bezier(0.4,0,0.2,1)] ${
@@ -318,10 +321,7 @@ export default function Sidebar() {
                         <div className="bg-gradient-to-br from-slate-50 to-blue-50/30 rounded-xl border border-gray-100/80 p-[0.5vw] shadow-inner">
                           <ul className="flex flex-col gap-[0.4vh]">
                             {item.subItems.map((subItem, subIndex) => {
-                              const isSubActive = isSubItemActive(
-                                subItem,
-                                item.path
-                              );
+                              const isSubActive = location.pathname === subItem.path;
                               const isSubHovered =
                                 hoveredSub === subItem.path + subItem.label;
                               return (
@@ -390,10 +390,6 @@ export default function Sidebar() {
                                         d="M9 5l7 7-7 7"
                                       />
                                     </svg>
-
-                                    {/* {isSubActive && (
-                                      <div className="absolute right-[0.4vw] top-1/2 -translate-y-1/2 w-[0.35vw] h-[0.35vw] rounded-full bg-blue-500 animate-pulse" />
-                                    )} */}
                                   </Link>
                                 </li>
                               );

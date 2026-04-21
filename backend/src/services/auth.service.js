@@ -76,8 +76,47 @@ const getUsers = async () => {
   return await User.find({}).select('-password');
 };
 
+const updateUser = async (id, userData) => {
+  const user = await User.findById(id);
+
+  if (user) {
+    user.name = userData.name || user.name;
+    user.email = userData.email || user.email;
+    user.phoneNumber = userData.phoneNumber || user.phoneNumber;
+    user.dob = userData.dob || user.dob;
+    user.gender = userData.gender || user.gender;
+    user.role = userData.role || user.role;
+    user.department = userData.department || user.department;
+    user.designation = userData.designation || user.designation;
+    user.ctc = userData.ctc || user.ctc;
+    user.dateOfJoining = userData.dateOfJoining || user.dateOfJoining;
+    user.workingStatus = userData.workingStatus || user.workingStatus;
+    user.profilePicture = userData.profilePicture || user.profilePicture;
+
+    if (userData.password) {
+      user.password = userData.password;
+    }
+
+    const updatedUser = await user.save();
+
+    return {
+      _id: updatedUser._id,
+      name: updatedUser.name,
+      userId: updatedUser.userId,
+      email: updatedUser.email,
+      phoneNumber: updatedUser.phoneNumber,
+      role: updatedUser.role,
+      department: updatedUser.department,
+      token: generateToken(updatedUser._id),
+    };
+  } else {
+    throw new Error('User not found');
+  }
+};
+
 module.exports = {
   registerUser,
   loginUser,
   getUsers,
+  updateUser,
 };

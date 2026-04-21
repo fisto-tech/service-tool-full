@@ -28,8 +28,18 @@ const getEmployees = async (req, res) => {
   }
 };
 
+const updateEmployee = async (req, res) => {
+  try {
+    const user = await authService.updateUser(req.params.id, req.body);
+    res.json({ user });
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+};
+
 module.exports = {
   register,
   login,
   getEmployees,
+  updateEmployee,
 };

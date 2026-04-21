@@ -9,6 +9,7 @@ import {
   Shield, Wrench, HelpCircle,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import axios from "axios";
 import { useNotification } from "../components/NotificationContext";
 
 // ── Constants ──────────────────────────────────────────────────────────────────
@@ -92,6 +93,8 @@ const getTypeColor = (type, types = []) => {
     default:              return "bg-gray-100 text-gray-700 border-gray-200";
   }
 };
+
+const API_URL = import.meta.env.VITE_API_URL;
 
 const generateCallNumber = () => {
   const d    = new Date();
@@ -1108,17 +1111,6 @@ const ServiceCallForm = ({ initialData, customerDb, serviceCalls, partyTypes, em
                   <Smartphone className="w-[1vw] h-[1vw]" />Product #{idx + 1}
                 </div>
                 <div className="grid grid-cols-4 gap-[1.2vw]">
-                  <div className="flex flex-col gap-[0.3vw]">
-                    <label className="font-semibold text-gray-600 text-[0.8vw]">Segment</label>
-                    <input
-                      required
-                      value={product.productSegment || ""}
-                      list="ctx-segments-datalist"
-                      onChange={e => changeProduct(idx, "productSegment", e.target.value)}
-                      className="border border-gray-300 rounded-[0.4vw] p-[0.6vw] outline-none text-[0.82vw]"
-                      placeholder="Segment"
-                    />
-                  </div>
                   <div className="col-span-2 flex flex-col gap-[0.3vw] relative" ref={el => prodRefs.current[idx] = el}>
                     <label className="font-semibold text-gray-600 text-[0.8vw]">Product Model</label>
                     <div className="relative">
@@ -1586,13 +1578,29 @@ export default function ServiceCall() {
   const [flowModalRow, setFlowModalRow]   = useState(null);
 
   useEffect(() => {
-    const load = (key, fb) => { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fb; } catch { return fb; } };
-    setServiceCalls(load(SERVICE_CALLS_KEY, []));
-    setCustomerDb(load(CUSTOMER_DB_KEY, []));
-    setPartyTypes(load(PARTY_TYPES_KEY, [{ id: 1, name: "OEM" }, { id: 2, name: "End Customer" }]));
-    setEmployees(load(EMPLOYEES_KEY, []));
-    setModes(load(MODES_KEY, DEFAULT_MODES));
-    setEscalationQueue(load(ESCALATION_KEY, []));
+    const fetchData = async () => {
+      try {
+        const [callsRes, custRes, ptRes, empRes, modesRes, qRes] = await Promise.all([
+          axios.get(`${API_URL}/service-calls`),
+          axios.get(`${API_URL}/master/customers`),
+          axios.get(`${API_URL}/master/party-types`),
+          axios.get(`${API_URL}/auth/employees`),
+          axios.get(`${API_URL}/master/settings/${MODES_KEY}`),
+          axios.get(`${API_URL}/service-calls/pending`)
+        ]);
+        
+        setServiceCalls(callsRes.data);
+        setCustomerDb(custRes.data);
+        setPartyTypes(ptRes.data.length ? ptRes.data.map(t => ({...t, id: t._id || t.id})) : [{ id: 1, name: "OEM" }, { id: 2, name: "End Customer" }]);
+        setEmployees(empRes.data);
+        setModes(modesRes.data || DEFAULT_MODES);
+        // Escalation queue is slightly different - in full-stack we fetch it from the same service-calls endpoint or specific one
+        // For now, let's just use service-calls as the source of truth for the table
+      } catch (err) {
+        console.error("Fetch failed", err);
+      }
+    };
+    fetchData();
   }, []);
 
   // Keep escalation queue in sync
@@ -1620,7 +1628,7 @@ export default function ServiceCall() {
   };
   const goToTable = ()    => { setEditingRow(null); setView("table"); };
 
-  const handleSave = (formRow, isEdit) => {
+  async function handleSave(formRow, isEdit) {
     const now = new Date();
     const callId = isEdit ? formRow.id : Date.now();
     
@@ -1633,36 +1641,14 @@ export default function ServiceCall() {
 
     // 2. Push all products as UNASSIGNED into queue — assignment happens on the Assignment page
     if (!isEdit) {
-      const existingQueue = lsLoad(ESCALATION_KEY, []);
-
-      const queueProducts = (formRow.products || []).map(p => ({
-        ...p,
-        _escalationLevel:   0,
-        _escalationHistory: [],
-        _supportRequested:  false,
-        _resolved:          false,
-        _assigned:          false,
-      }));
-
-      const queueEntry = {
-        callId:        callId,
-        callNumber:    formRow.callNumber,
-        customerName:  formRow.customerName,
-        partyCode:     formRow.partyCode,
-        customerType:  formRow.customerType || "",
-        priority:      formRow.priority,
-        timestamp:     now.toISOString(),
-        products:      queueProducts,
-        contactPerson: formRow.contactPerson || "",
-        contactNumber: formRow.contactNumber || "",
-        emailId:       formRow.emailId       || "",
-        locationType:  formRow.locationType  || "IPR",
-        location:      formRow.location      || "",
-        status:        "Registered",
-      };
-
-      lsSave(ESCALATION_KEY, [queueEntry, ...existingQueue]);
-      setEscalationQueue([queueEntry, ...existingQueue]);
+      try {
+        const res = await axios.post(`${API_URL}/service-calls`, finalCall);
+        setServiceCalls([res.data, ...serviceCalls]);
+        toast("Service call registered successfully");
+      } catch (err) {
+        toast("Failed to register call on server", "error");
+        return;
+      }
     } else {
       // Edit mode (existing logic for merging)
       const existingQueue = lsLoad(ESCALATION_KEY, []);
@@ -1711,7 +1697,7 @@ export default function ServiceCall() {
     save(updatedCalls);
 
     setView("table");
-  };
+  }
 
   // ── Build enriched call data merging escalation queue ─────────────────────
   const enrichedCalls = useMemo(() => {

@@ -14,6 +14,7 @@ import {
   RotateCcw,
   Shield,
   Users,
+  User,
   GripVertical,
   Info,
   CheckCircle,
@@ -32,7 +33,19 @@ import {
   Clock,
   Wrench,
   Package,
+  Mail,
+  Calendar,
+  Briefcase,
+  Lock,
+  ShieldCheck,
+  ArrowLeft,
+  Phone,
+  Image as ImageIcon,
+  IndianRupee,
+  Activity,
+  UserPlus
 } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
 
 // ── Storage Keys ──────────────────────────────────────────────────────────────
 const PARTY_TYPES_KEY = "party_types_v3";
@@ -266,9 +279,10 @@ const HelpTooltip = ({ content, position = "right", width = "16vw" }) => {
 const TABS = [
   { id: "categories", label: "Party Type Categories", icon: Tags },
   { id: "segments", label: "Product Segments", icon: Package },
+  { id: "employees", label: "User Management", icon: Users },
   { id: "escalation", label: "Service Call SLA", icon: PhoneCall },
   // { id: "service-escalation", label: "Service Material SLA", icon: Wrench },
-  { id: "columns", label: "Database Columns", icon: Columns },
+  // { id: "columns", label: "Database Columns", icon: Columns },
 ];
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -375,7 +389,7 @@ const PartyTypesSection = ({ partyTypes, setPartyTypes }) => {
     <div>
       <div className="p-[1.2vw] grid grid-cols-2 gap-[1.5vw]">
         <div>
-          <p className="text-[0.75vw] font-semibold text-slate-500 uppercase tracking-wide mb-[0.6vw]">
+          <p className="text-[0.75vw] font-semibold text-gray-800 uppercase tracking-wide mb-[0.6vw]">
             Existing Categories
           </p>
           <div className="border border-slate-200 rounded-[0.5vw] max-h-[64vh] min-h-[64vh] overflow-auto">
@@ -435,9 +449,7 @@ const PartyTypesSection = ({ partyTypes, setPartyTypes }) => {
                         >
                           {type.name}
                         </span>
-                        <span className="text-[0.68vw] text-slate-400 flex-1">
-                          {usageCount} record{usageCount !== 1 ? "s" : ""}
-                        </span>
+                        
                         <div className="flex gap-[0.3vw] opacity-0 group-hover:opacity-100 transition-opacity">
                           <button
                             type="button"
@@ -467,7 +479,7 @@ const PartyTypesSection = ({ partyTypes, setPartyTypes }) => {
         </div>
         <div className="flex flex-col gap-[0.8vw]">
           <div>
-            <p className="text-[0.75vw] font-semibold text-slate-500 uppercase tracking-wide mb-[0.6vw]">
+            <p className="text-[0.75vw] font-semibold text-gray-800 uppercase tracking-wide mb-[0.6vw]">
               Add New Category
             </p>
             <div className="flex gap-[0.5vw]">
@@ -491,7 +503,7 @@ const PartyTypesSection = ({ partyTypes, setPartyTypes }) => {
           </div>
           {partyTypes.length > 0 && (
             <div className="bg-slate-50 border border-slate-200 rounded-[0.4vw] p-[0.7vw]">
-              <p className="text-[0.68vw] font-semibold text-slate-500 mb-[0.5vw]">
+              <p className="text-[0.68vw] font-semibold text-gray-800 mb-[0.5vw]">
                 Preview
               </p>
               <div className="flex flex-wrap gap-[0.4vw]">
@@ -608,7 +620,7 @@ const ProductSegmentsSection = ({ segments, setSegments }) => {
     <div>
       <div className="p-[1.2vw] grid grid-cols-2 gap-[1.5vw]">
         <div>
-          <p className="text-[0.75vw] font-semibold text-slate-500 uppercase tracking-wide mb-[0.6vw]">
+          <p className="text-[0.75vw] font-semibold text-gray-800 uppercase tracking-wide mb-[0.6vw]">
             Active Segments
           </p>
           <div className="border border-slate-200 rounded-[0.5vw] max-h-[64vh] min-h-[64vh] overflow-auto">
@@ -665,9 +677,7 @@ const ProductSegmentsSection = ({ segments, setSegments }) => {
                             </span>
                           )}
                         </div>
-                        <span className="text-[0.68vw] text-slate-400">
-                          {usageCount} record{usageCount !== 1 ? "s" : ""}
-                        </span>
+                       
                         <div className="flex gap-[0.3vw] opacity-0 group-hover:opacity-100 transition-opacity">
                           <button
                             onClick={() =>
@@ -693,7 +703,7 @@ const ProductSegmentsSection = ({ segments, setSegments }) => {
           </div>
         </div>
         <div>
-          <p className="text-[0.75vw] font-semibold text-slate-500 uppercase tracking-wide mb-[0.6vw]">Add New Segment</p>
+          <p className="text-[0.75vw] font-semibold text-gray-800 uppercase tracking-wide mb-[0.6vw]">Add New Segment</p>
           <div className="flex gap-[0.5vw]">
             <input
               type="text"
@@ -957,7 +967,7 @@ const ColumnVisibilitySection = ({ colVis, setColVis }) => {
     <div className="p-[1.2vw]">
       <div className="flex items-center justify-between mb-[1vw]">
         <div>
-          <p className="text-[0.78vw] text-slate-500">
+          <p className="text-[0.78vw] text-gray-800">
             Toggle which columns appear in the Customer Database table. Required
             columns cannot be hidden.
           </p>
@@ -1013,7 +1023,7 @@ const ColumnVisibilitySection = ({ colVis, setColVis }) => {
                     {col.label}
                   </span>
                   {isRequired && (
-                    <span className="text-[0.58vw] bg-slate-200 text-slate-500 px-[0.35vw] py-[0.05vw] rounded font-semibold flex-shrink-0">
+                    <span className="text-[0.58vw] bg-slate-200 text-gray-800 px-[0.35vw] py-[0.05vw] rounded font-semibold flex-shrink-0">
                       required
                     </span>
                   )}
@@ -1044,7 +1054,7 @@ const ColumnVisibilitySection = ({ colVis, setColVis }) => {
 
       {/* Live preview strip */}
       <div className="mt-[1vw] bg-slate-50 border border-slate-200 rounded-[0.4vw] p-[0.7vw]">
-        <p className="text-[0.68vw] font-semibold text-slate-500 mb-[0.4vw]">
+        <p className="text-[0.68vw] font-semibold text-gray-800 mb-[0.4vw]">
           Table Header Preview
         </p>
         <div className="flex items-center gap-[0.4vw] flex-wrap">
@@ -1177,7 +1187,7 @@ const EngineerPicker = ({ dept, employees = [], selectedIds, otherLevelsIds = []
               <button
                 type="button"
                 onClick={() => onChange([])}
-                className="text-[0.7vw] text-slate-500 hover:underline cursor-pointer"
+                className="text-[0.7vw] text-gray-800 hover:underline cursor-pointer"
               >
                 Clear (auto)
               </button>
@@ -1275,7 +1285,7 @@ const DurationPicker = ({ hours = 0, mins = 0, onChange }) => {
     <div className="flex items-center gap-[0.5vw]">
       <Clock className="w-[0.85vw] h-[0.85vw] text-slate-400 flex-shrink-0" />
       <div className="flex items-center gap-[0.3vw]">
-        <span className="text-[0.7vw] text-slate-500">Escalate after:</span>
+        <span className="text-[0.7vw] text-gray-800">Escalate after:</span>
         <select
           value={hours}
           onChange={(e) => onChange(Number(e.target.value), mins)}
@@ -1308,7 +1318,7 @@ const DurationPicker = ({ hours = 0, mins = 0, onChange }) => {
               key={p.label}
               type="button"
               onClick={() => onChange(p.hours, p.mins)}
-              className={`text-[0.62vw] px-[0.45vw] py-[0.18vw] rounded-[0.25vw] border cursor-pointer transition-all ${isActive ? "bg-blue-600 text-white border-blue-600" : "border-slate-200 text-slate-500 hover:border-blue-300 hover:text-blue-600"}`}
+              className={`text-[0.62vw] px-[0.45vw] py-[0.18vw] rounded-[0.25vw] border cursor-pointer transition-all ${isActive ? "bg-blue-600 text-white border-blue-600" : "border-slate-200 text-gray-800 hover:border-blue-300 hover:text-blue-600"}`}
             >
               {p.label}
             </button>
@@ -1421,7 +1431,7 @@ const StepCard = ({
 
       {/* Engineers row */}
       <div className="px-[0.8vw] py-[0.5vw] flex items-start gap-[0.5vw] border-b border-slate-100">
-        <div className="text-[0.7vw] text-slate-500 font-semibold whitespace-nowrap mt-[0.55vw] flex-shrink-0 flex items-center gap-[0.25vw] w-[4.5vw]">
+        <div className="text-[0.7vw] text-gray-800 font-semibold whitespace-nowrap mt-[0.55vw] flex-shrink-0 flex items-center gap-[0.25vw] w-[4.5vw]">
           <Users className="w-[0.8vw] h-[0.8vw]" /> Engineers
         </div>
         <div className="flex-1">
@@ -1545,7 +1555,7 @@ const FlowEditor = ({ steps, departments, employees = [], onChange }) => {
                     {dept}
                   </span>
                   <span
-                    className={`text-[0.62vw] px-[0.45vw] py-[0.12vw] rounded-full font-semibold ${cnt === 0 ? "bg-amber-50 text-amber-600 border border-amber-200" : "bg-slate-100 text-slate-500"}`}
+                    className={`text-[0.62vw] px-[0.45vw] py-[0.12vw] rounded-full font-semibold ${cnt === 0 ? "bg-amber-50 text-amber-600 border border-amber-200" : "bg-slate-100 text-gray-800"}`}
                   >
                     {cnt} eng
                   </span>
@@ -1857,7 +1867,7 @@ const EscalationSection = ({ partyTypes, segments, flows, setFlows, departments,
                       
                       <button 
                         onClick={() => setSelectedSegment(prev => ({...prev, [type.id]: "Default"}))}
-                        className={`flex items-center justify-between px-[0.8vw] py-[0.6vw] rounded-[0.4vw] text-[0.75vw] font-bold transition-all ${curSeg === "Default" ? "bg-white text-blue-600 shadow-sm border border-blue-100 italic" : "text-slate-500 hover:bg-slate-200/50 hover:text-slate-700"}`}
+                        className={`flex items-center justify-between px-[0.8vw] py-[0.6vw] rounded-[0.4vw] text-[0.75vw] font-bold transition-all ${curSeg === "Default" ? "bg-white text-blue-600 shadow-sm border border-blue-100 italic" : "text-gray-800 hover:bg-slate-200/50 hover:text-slate-700"}`}
                       >
                         Default SLA
                         {curSeg === "Default" && <ChevronRight className="w-[0.8vw] h-[0.8vw]" />}
@@ -1871,7 +1881,7 @@ const EscalationSection = ({ partyTypes, segments, flows, setFlows, departments,
                           <button 
                             key={s.id}
                             onClick={() => setSelectedSegment(prev => ({...prev, [type.id]: s.name}))}
-                            className={`flex flex-col px-[0.8vw] py-[0.65vw] rounded-[0.4vw] transition-all text-left border ${isSel ? "bg-white border-blue-200 text-blue-700 shadow-sm ring-2 ring-blue-50" : "border-transparent text-slate-500 hover:bg-slate-200/40 hover:text-slate-700"}`}
+                            className={`flex flex-col px-[0.8vw] py-[0.65vw] rounded-[0.4vw] transition-all text-left border ${isSel ? "bg-white border-blue-200 text-blue-700 shadow-sm ring-2 ring-blue-50" : "border-transparent text-gray-800 hover:bg-slate-200/40 hover:text-slate-700"}`}
                           >
                             <span className="text-[0.8vw] font-bold flex items-center justify-between">
                               {s.name}
@@ -1924,7 +1934,7 @@ const EscalationSection = ({ partyTypes, segments, flows, setFlows, departments,
                             <h4 className="text-[0.72vw] font-bold text-slate-600 mb-[0.4vw]">
                               Legend
                             </h4>
-                            <div className="flex flex-col gap-[0.3vw] text-[0.68vw] text-slate-500">
+                            <div className="flex flex-col gap-[0.3vw] text-[0.68vw] text-gray-800">
                               <div className="flex items-center gap-[0.35vw]">
                                 <UserCheck className="w-[0.75vw] h-[0.75vw] text-blue-500" />{" "}
                                 Selected engineers tried first (round-robin)
@@ -1973,6 +1983,437 @@ const EscalationSection = ({ partyTypes, segments, flows, setFlows, departments,
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Employee & Department Management
+// ─────────────────────────────────────────────────────────────────────────────
+
+const DepartmentMasterModal = ({ isOpen, onClose, departments, onSave }) => {
+  const [localDepts, setLocalDepts] = useState([]);
+  const [newDept, setNewDept] = useState("");
+  const { toast, confirm } = useNotification();
+
+  useEffect(() => {
+    if (isOpen) setLocalDepts([...departments]);
+  }, [isOpen, departments]);
+
+  const handleAdd = () => {
+    if (!newDept.trim()) return;
+    if (localDepts.includes(newDept.trim())) {
+      toast("Department already exists", "warning");
+      return;
+    }
+    setLocalDepts([...localDepts, newDept.trim()]);
+    setNewDept("");
+  };
+
+  const handleRemove = async (dept) => {
+    const ok = await confirm({
+      title: "Remove Department",
+      message: `Are you sure you want to remove "${dept}"?`,
+      type: "danger"
+    });
+    if (ok) {
+      setLocalDepts(localDepts.filter(d => d !== dept));
+    }
+  };
+
+  const handleSave = () => {
+    onSave(localDepts);
+    onClose();
+  };
+
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-[2vw]">
+      <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="bg-white rounded-[1vw] shadow-2xl border border-slate-200 w-full max-w-[28vw] overflow-hidden flex flex-col max-h-[80vh]">
+        <div className="p-[1.2vw] border-b border-slate-100 flex items-center justify-between bg-slate-50">
+          <h3 className="text-[1vw] font-bold text-slate-900 flex items-center gap-[0.5vw]">
+            <Briefcase className="w-[1.1vw] h-[1.1vw] text-blue-600" />
+            Manage Departments
+          </h3>
+          <button onClick={onClose} className="p-[0.4vw] hover:bg-slate-200 rounded-full transition-colors"><X className="w-[1vw] h-[1vw]" /></button>
+        </div>
+
+        <div className="p-[1.2vw] flex flex-col gap-[1vw] overflow-y-auto">
+          <div className="flex gap-[0.5vw]">
+            <input 
+              type="text" 
+              value={newDept}
+              onChange={(e) => setNewDept(e.target.value)}
+              placeholder="Enter department name..."
+              className="flex-1 border border-slate-200 p-[0.6vw] rounded-[0.4vw] outline-none focus:ring-2 focus:ring-blue-500/20 text-[0.85vw]"
+              onKeyDown={(e) => e.key === "Enter" && handleAdd()}
+            />
+            <button onClick={handleAdd} className="bg-blue-600 text-white px-[1vw] rounded-[0.4vw] hover:bg-blue-700 transition-colors"><Plus className="w-[1vw] h-[1vw]" /></button>
+          </div>
+
+          <div className="flex flex-col gap-[0.4vw]">
+            {localDepts.map((dept, idx) => (
+              <div key={idx} className="flex items-center justify-between p-[0.6vw] bg-slate-50 border border-slate-100 rounded-[0.4vw] hover:bg-slate-100 transition-colors group">
+                <span className="text-[0.82vw] font-medium text-slate-700">{dept}</span>
+                <button onClick={() => handleRemove(dept)} className="text-red-400 hover:text-red-600 opacity-0 group-hover:opacity-100 transition-all"><Trash2 className="w-[0.9vw] h-[0.9vw]" /></button>
+              </div>
+            ))}
+            {localDepts.length === 0 && <p className="text-center text-slate-400 py-[2vw] text-[0.8vw]">No departments defined</p>}
+          </div>
+        </div>
+
+        <div className="p-[1vw] border-t border-slate-100 bg-slate-50 flex justify-end gap-[0.6vw]">
+          <button onClick={onClose} className="px-[1vw] py-[0.5vw] text-slate-600 hover:bg-slate-200 rounded-[0.4vw] text-[0.82vw] font-semibold">Cancel</button>
+          <button onClick={handleSave} className="bg-blue-600 text-white px-[1.2vw] py-[0.5vw] rounded-[0.4vw] text-[0.82vw] font-bold shadow-lg hover:bg-blue-700 transition-all">Save Changes</button>
+        </div>
+      </motion.div>
+    </div>
+  );
+};
+
+const EmployeeManagementSection = ({ employees, setEmployees, departments, setDepartments }) => {
+  const [showRegModal, setShowRegModal] = useState(false);
+  const [showDeptModal, setShowDeptModal] = useState(false);
+  const [editingEmp, setEditingEmp] = useState(null);
+  const [searchTerm, setSearchTerm] = useState("");
+  const { toast } = useNotification();
+
+  const [regData, setRegData] = useState({
+    name: "", userId: "", email: "", phoneNumber: "", dob: "", gender: "",
+    role: "User", department: "", designation: "", ctc: "", dateOfJoining: "",
+    workingStatus: "Active", password: "", confirmPassword: "", profilePicture: null
+  });
+
+  const openRegModal = (emp = null) => {
+    if (emp) {
+      setEditingEmp(emp);
+      setRegData({
+        ...emp,
+        password: "", // Don't show password
+        confirmPassword: "",
+        dob: emp.dob ? new Date(emp.dob).toISOString().split('T')[0] : "",
+        dateOfJoining: emp.dateOfJoining ? new Date(emp.dateOfJoining).toISOString().split('T')[0] : "",
+      });
+    } else {
+      setEditingEmp(null);
+      setRegData({
+        name: "", userId: "", email: "", phoneNumber: "", dob: "", gender: "",
+        role: "User", department: "", designation: "", ctc: "", dateOfJoining: "",
+        workingStatus: "Active", password: "", confirmPassword: "", profilePicture: null
+      });
+    }
+    setShowRegModal(true);
+  };
+
+  const handleDeptSave = async (newList) => {
+    try {
+      await axios.post(`${API_URL}/master/settings`, { key: "departments", value: newList });
+      setDepartments(newList);
+      toast("Departments updated successfully");
+    } catch (err) {
+      toast("Failed to save departments", "error");
+    }
+  };
+
+  const handleRegSubmit = async (e) => {
+    e.preventDefault();
+    if (!editingEmp && regData.password !== regData.confirmPassword) {
+      toast("Passwords do not match", "error");
+      return;
+    }
+    try {
+      // Clean up empty dates for Mongoose
+      const finalData = { ...regData };
+      if (!finalData.dob) delete finalData.dob;
+      if (!finalData.dateOfJoining) delete finalData.dateOfJoining;
+      if (!finalData.ctc) delete finalData.ctc;
+
+      if (editingEmp) {
+        // Update existing
+        const res = await axios.put(`${API_URL}/auth/employees/${editingEmp._id || editingEmp.id}`, finalData);
+        const updatedUser = res.data.user || res.data;
+        setEmployees(employees.map(e => (e?._id === editingEmp._id || e?.id === editingEmp.id) ? updatedUser : e));
+        toast("Employee updated successfully");
+      } else {
+        // Register new
+        const res = await axios.post(`${API_URL}/auth/register`, finalData);
+        const newUser = res.data.user || res.data;
+        setEmployees([...employees, newUser]);
+        toast("Employee registered successfully");
+      }
+      setShowRegModal(false);
+      setEditingEmp(null);
+    } catch (err) {
+      toast(err.response?.data?.message || "Operation failed", "error");
+    }
+  };
+
+  const filtered = (employees || []).filter(e => 
+    e && (
+      e.name?.toLowerCase().includes(searchTerm.toLowerCase()) || 
+      e.userId?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      e.department?.toLowerCase().includes(searchTerm.toLowerCase())
+    )
+  );
+
+  return (
+    <div className="p-[1.2vw] flex flex-col gap-[1vw]">
+      <div className="flex items-center justify-between gap-[1vw]">
+        <div className="relative flex-1 max-w-[25vw]">
+          <Search className="absolute left-[0.8vw] top-1/2 -translate-y-1/2 w-[1vw] h-[1vw] text-slate-400" />
+          <input 
+            type="text" 
+            placeholder="Search employees by name, ID or department..."
+            className="w-full pl-[2.4vw] pr-[1vw] py-[0.6vw] border border-slate-200 rounded-[0.5vw] outline-none focus:ring-2 focus:ring-blue-500/20 text-[0.85vw]"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+          />
+        </div>
+        <div className="flex gap-[0.6vw]">
+          <button 
+            onClick={() => setShowDeptModal(true)}
+            className="flex items-center gap-[0.5vw] border border-slate-200 text-slate-600 hover:bg-slate-50 px-[1vw] py-[0.6vw] rounded-[0.5vw] font-semibold text-[0.82vw] cursor-pointer transition-all"
+          >
+            <Briefcase className="w-[1vw] h-[1vw]" /> Dept Master
+          </button>
+          <button 
+            onClick={() => openRegModal()}
+            className="flex items-center gap-[0.5vw] bg-blue-600 text-white px-[1.2vw] py-[0.6vw] rounded-[0.5vw] font-bold text-[0.85vw] cursor-pointer hover:bg-blue-700 transition-all shadow-md shadow-blue-100"
+          >
+            <UserPlus className="w-[1vw] h-[1vw]" /> Register Employee
+          </button>
+        </div>
+      </div>
+
+      <div className="bg-white border border-slate-200 rounded-[0.8vw] overflow-hidden shadow-sm">
+        <table className="w-full text-left border-collapse">
+          <thead>
+            <tr className="bg-slate-50 border-b border-slate-200">
+              <th className="px-[1vw] py-[0.8vw] text-[0.75vw] font-bold text-slate-500 uppercase tracking-wider">Employee</th>
+              <th className="px-[1vw] py-[0.8vw] text-[0.75vw] font-bold text-slate-500 uppercase tracking-wider">ID</th>
+              <th className="px-[1vw] py-[0.8vw] text-[0.75vw] font-bold text-slate-500 uppercase tracking-wider">Department</th>
+              <th className="px-[1vw] py-[0.8vw] text-[0.75vw] font-bold text-slate-500 uppercase tracking-wider">Designation</th>
+              <th className="px-[1vw] py-[0.8vw] text-[0.75vw] font-bold text-slate-500 uppercase tracking-wider">Status</th>
+              <th className="px-[1vw] py-[0.8vw] text-[0.75vw] font-bold text-slate-500 uppercase tracking-wider text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {filtered.map((emp, idx) => (
+              <tr key={emp._id || idx} className="hover:bg-slate-50/50 transition-colors group">
+                <td className="px-[1vw] py-[0.8vw]">
+                  <div className="flex items-center gap-[0.8vw]">
+                    <div className="w-[2.2vw] h-[2.2vw] rounded-full bg-blue-100 flex items-center justify-center text-blue-600 font-bold text-[0.9vw] overflow-hidden">
+                      {emp.profilePicture ? <img src={emp.profilePicture} className="w-full h-full object-cover" /> : emp.name?.charAt(0)}
+                    </div>
+                    <div>
+                      <div className="text-[0.85vw] font-bold text-slate-900">{emp.name}</div>
+                      <div className="text-[0.7vw] text-slate-500">{emp.email}</div>
+                    </div>
+                  </div>
+                </td>
+                <td className="px-[1vw] py-[0.8vw] text-[0.82vw] font-medium text-slate-600">{emp.userId}</td>
+                <td className="px-[1vw] py-[0.8vw]">
+                  <span className="px-[0.6vw] py-[0.2vw] bg-slate-100 text-slate-700 rounded-full text-[0.7vw] font-bold">
+                    {emp.department}
+                  </span>
+                </td>
+                <td className="px-[1vw] py-[0.8vw] text-[0.82vw] text-slate-600">{emp.designation}</td>
+                <td className="px-[1vw] py-[0.8vw]">
+                  <span className={`px-[0.6vw] py-[0.2vw] rounded-full text-[0.7vw] font-bold ${
+                    emp.workingStatus === "Active" ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"
+                  }`}>
+                    {emp.workingStatus}
+                  </span>
+                </td>
+                <td className="px-[1vw] py-[0.8vw] text-right">
+                  <button 
+                    onClick={() => openRegModal(emp)}
+                    className="p-[0.4vw] hover:bg-slate-200 rounded-full transition-colors text-slate-400 hover:text-blue-600"
+                  >
+                    <Edit2 className="w-[0.9vw] h-[0.9vw]" />
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {filtered.length === 0 && (
+          <div className="p-[4vw] text-center flex flex-col items-center gap-[1vw]">
+            <Users className="w-[3vw] h-[3vw] text-slate-200" />
+            <p className="text-slate-400 text-[0.9vw]">No employees found matching your search</p>
+          </div>
+        )}
+      </div>
+
+      {/* Registration Modal */}
+      <AnimatePresence>
+        {showRegModal && (
+          <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-[2vw]">
+            <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 20 }} className="bg-white rounded-[1.2vw] shadow-2xl border border-slate-200 w-full max-w-[50vw] overflow-hidden flex flex-col max-h-[90vh]">
+              <div className="p-[1.5vw] border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-slate-50 to-white">
+                <div className="flex items-center gap-[0.8vw]">
+                  <div className="w-[2.2vw] h-[2.2vw] rounded-[0.5vw] bg-blue-600 flex items-center justify-center">
+                    <UserPlus className="w-[1.1vw] h-[1.1vw] text-white" />
+                  </div>
+                  <div>
+                    <h3 className="text-[1.1vw] font-bold text-slate-900">{editingEmp ? "Edit Employee Profile" : "Register New Employee"}</h3>
+                    <p className="text-[0.75vw] text-slate-500">{editingEmp ? `Updating details for ${editingEmp.name}` : "Create a new user profile and credentials"}</p>
+                  </div>
+                </div>
+                <button onClick={() => setShowRegModal(false)} className="p-[0.5vw] hover:bg-slate-200 rounded-full transition-colors"><X className="w-[1.2vw] h-[1.2vw]" /></button>
+              </div>
+
+              <form onSubmit={handleRegSubmit} className="p-[1.5vw] overflow-y-auto grid grid-cols-2 gap-[1.2vw]">
+                {/* Personal Details */}
+                <div className="col-span-2 flex items-center gap-[0.5vw] pb-[0.4vw] border-b border-slate-100 mb-[0.4vw]">
+                  <User className="w-[1vw] h-[1vw] text-blue-600" />
+                  <span className="text-[0.85vw] font-bold text-slate-800 uppercase tracking-wider">Personal Details</span>
+                </div>
+                
+                <div className="space-y-[0.4vw]">
+                  <label className="text-[0.8vw] font-bold text-slate-700 flex items-center gap-[0.4vw]"><Users className="w-[0.9vw] h-[0.9vw] text-slate-400" /> Full Name *</label>
+                  <input type="text" required value={regData.name} onChange={e => setRegData({...regData, name: e.target.value})} className="w-full border border-slate-200 p-[0.6vw] rounded-[0.4vw] outline-none focus:ring-2 focus:ring-blue-500/20 text-[0.85vw]" placeholder="John Doe" />
+                </div>
+                <div className="space-y-[0.4vw]">
+                  <label className="text-[0.8vw] font-bold text-slate-700 flex items-center gap-[0.4vw]"><ShieldCheck className="w-[0.9vw] h-[0.9vw] text-slate-400" /> Employee ID *</label>
+                  <input type="text" required value={regData.userId} onChange={e => setRegData({...regData, userId: e.target.value})} className="w-full border border-slate-200 p-[0.6vw] rounded-[0.4vw] outline-none focus:ring-2 focus:ring-blue-500/20 text-[0.85vw]" placeholder="EMP001" />
+                </div>
+                <div className="space-y-[0.4vw]">
+                  <label className="text-[0.8vw] font-bold text-slate-700 flex items-center gap-[0.4vw]"><Mail className="w-[0.9vw] h-[0.9vw] text-slate-400" /> Email Address *</label>
+                  <input type="email" required value={regData.email} onChange={e => setRegData({...regData, email: e.target.value})} className="w-full border border-slate-200 p-[0.6vw] rounded-[0.4vw] outline-none focus:ring-2 focus:ring-blue-500/20 text-[0.85vw]" placeholder="john@akira.com" />
+                </div>
+                <div className="space-y-[0.4vw]">
+                  <label className="text-[0.8vw] font-bold text-slate-700 flex items-center gap-[0.4vw]"><Phone className="w-[0.9vw] h-[0.9vw] text-slate-400" /> Phone Number</label>
+                  <input type="tel" value={regData.phoneNumber} onChange={e => setRegData({...regData, phoneNumber: e.target.value})} className="w-full border border-slate-200 p-[0.6vw] rounded-[0.4vw] outline-none focus:ring-2 focus:ring-blue-500/20 text-[0.85vw]" placeholder="+91 ..." />
+                </div>
+                <div className="space-y-[0.4vw]">
+                  <label className="text-[0.8vw] font-bold text-slate-700 flex items-center gap-[0.4vw]"><Calendar className="w-[0.9vw] h-[0.9vw] text-slate-400" /> Date of Birth *</label>
+                  <input type="date" required value={regData.dob} onChange={e => setRegData({...regData, dob: e.target.value})} className="w-full border border-slate-200 p-[0.6vw] rounded-[0.4vw] outline-none focus:ring-2 focus:ring-blue-500/20 text-[0.85vw]" />
+                </div>
+                <div className="space-y-[0.4vw]">
+                  <label className="text-[0.8vw] font-bold text-slate-700 flex items-center gap-[0.4vw]"><Users className="w-[0.9vw] h-[0.9vw] text-slate-400" /> Gender *</label>
+                  <select required value={regData.gender} onChange={e => setRegData({...regData, gender: e.target.value})} className="w-full border border-slate-200 p-[0.6vw] rounded-[0.4vw] outline-none focus:ring-2 focus:ring-blue-500/20 text-[0.85vw] bg-white">
+                    <option value="">Select Gender</option>
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+
+                {/* Professional Details */}
+                <div className="col-span-2 flex items-center gap-[0.5vw] pb-[0.4vw] border-b border-slate-100 mb-[0.4vw] mt-[0.8vw]">
+                  <Briefcase className="w-[1vw] h-[1vw] text-blue-600" />
+                  <span className="text-[0.85vw] font-bold text-slate-800 uppercase tracking-wider">Professional Details</span>
+                </div>
+
+                <div className="space-y-[0.4vw]">
+                  <label className="text-[0.8vw] font-bold text-slate-700 flex items-center gap-[0.4vw]"><Briefcase className="w-[0.9vw] h-[0.9vw] text-slate-400" /> Department *</label>
+                  <div className="flex gap-[0.4vw]">
+                    <select required value={regData.department} onChange={e => setRegData({...regData, department: e.target.value})} className="flex-1 border border-slate-200 p-[0.6vw] rounded-[0.4vw] outline-none focus:ring-2 focus:ring-blue-500/20 text-[0.85vw] bg-white">
+                      <option value="">Select Department</option>
+                      {departments.map(d => <option key={d} value={d}>{d}</option>)}
+                    </select>
+                    <button type="button" onClick={() => setShowDeptModal(true)} className="p-[0.6vw] bg-slate-100 hover:bg-slate-200 rounded-[0.4vw] transition-colors"><Settings className="w-[1vw] h-[1vw] text-slate-600" /></button>
+                  </div>
+                </div>
+                <div className="space-y-[0.4vw]">
+                  <label className="text-[0.8vw] font-bold text-slate-700 flex items-center gap-[0.4vw]"><Tag className="w-[0.9vw] h-[0.9vw] text-slate-400" /> Designation *</label>
+                  <input type="text" required value={regData.designation} onChange={e => setRegData({...regData, designation: e.target.value})} className="w-full border border-slate-200 p-[0.6vw] rounded-[0.4vw] outline-none focus:ring-2 focus:ring-blue-500/20 text-[0.85vw]" placeholder="Senior Engineer" />
+                </div>
+                <div className="space-y-[0.4vw]">
+                  <label className="text-[0.8vw] font-bold text-slate-700 flex items-center gap-[0.4vw]"><ShieldCheck className="w-[0.9vw] h-[0.9vw] text-slate-400" /> Role *</label>
+                  <select required value={regData.role} onChange={e => setRegData({...regData, role: e.target.value})} className="w-full border border-slate-200 p-[0.6vw] rounded-[0.4vw] outline-none focus:ring-2 focus:ring-blue-500/20 text-[0.85vw] bg-white">
+                    <option value="User">User</option>
+                    <option value="Admin">Admin</option>
+                  </select>
+                </div>
+                <div className="space-y-[0.4vw]">
+                  <label className="text-[0.8vw] font-bold text-slate-700 flex items-center gap-[0.4vw]"><IndianRupee className="w-[0.9vw] h-[0.9vw] text-slate-400" /> CTC (Annual)</label>
+                  <input type="number" value={regData.ctc} onChange={e => setRegData({...regData, ctc: e.target.value})} className="w-full border border-slate-200 p-[0.6vw] rounded-[0.4vw] outline-none focus:ring-2 focus:ring-blue-500/20 text-[0.85vw]" placeholder="Enter amount" />
+                </div>
+                <div className="space-y-[0.4vw]">
+                  <label className="text-[0.8vw] font-bold text-slate-700 flex items-center gap-[0.4vw]"><Calendar className="w-[0.9vw] h-[0.9vw] text-slate-400" /> Date of Joining *</label>
+                  <input type="date" required value={regData.dateOfJoining} onChange={e => setRegData({...regData, dateOfJoining: e.target.value})} className="w-full border border-slate-200 p-[0.6vw] rounded-[0.4vw] outline-none focus:ring-2 focus:ring-blue-500/20 text-[0.85vw]" />
+                </div>
+                <div className="space-y-[0.4vw]">
+                  <label className="text-[0.8vw] font-bold text-slate-700 flex items-center gap-[0.4vw]"><Activity className="w-[0.9vw] h-[0.9vw] text-slate-400" /> Working Status *</label>
+                  <select required value={regData.workingStatus} onChange={e => setRegData({...regData, workingStatus: e.target.value})} className="w-full border border-slate-200 p-[0.6vw] rounded-[0.4vw] outline-none focus:ring-2 focus:ring-blue-500/20 text-[0.85vw] bg-white">
+                    <option value="Active">Active</option>
+                    <option value="Inactive">Inactive</option>
+                    <option value="On Leave">On Leave</option>
+                  </select>
+                </div>
+
+                {/* Profile Picture */}
+                <div className="col-span-2 space-y-[0.6vw] p-[1vw] bg-slate-50 rounded-[0.8vw] border border-slate-100">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[0.8vw] font-bold text-slate-700 flex items-center gap-[0.4vw]"><ImageIcon className="w-[1vw] h-[1vw] text-blue-600" /> Profile Picture</label>
+                    <span className="text-[0.7vw] text-slate-400">Optional: Max 2MB</span>
+                  </div>
+                  <div className="flex items-center gap-[1.2vw]">
+                    <div className="w-[4vw] h-[4vw] rounded-full bg-white border-2 border-slate-200 flex items-center justify-center overflow-hidden shadow-inner">
+                      {regData.profilePicture ? (
+                        <img src={regData.profilePicture} className="w-full h-full object-cover" />
+                      ) : (
+                        <Users className="w-[1.8vw] h-[1.8vw] text-slate-200" />
+                      )}
+                    </div>
+                    <div className="flex-1">
+                      <input 
+                        type="file" 
+                        accept="image/*"
+                        onChange={(e) => {
+                          const file = e.target.files[0];
+                          if (file) {
+                            const reader = new FileReader();
+                            reader.onloadend = () => setRegData({...regData, profilePicture: reader.result});
+                            reader.readAsDataURL(file);
+                          }
+                        }}
+                        className="text-[0.75vw] file:mr-[1vw] file:py-[0.4vw] file:px-[1vw] file:rounded-full file:border-0 file:text-[0.75vw] file:font-bold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 transition-all cursor-pointer"
+                      />
+                      {regData.profilePicture && (
+                        <button type="button" onClick={() => setRegData({...regData, profilePicture: null})} className="text-[0.7vw] text-red-500 hover:text-red-700 font-bold mt-[0.4vw] flex items-center gap-[0.2vw]">
+                          <X className="w-[0.8vw] h-[0.8vw]" /> Remove Photo
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Security */}
+                <div className="col-span-2 flex items-center gap-[0.5vw] pb-[0.4vw] border-b border-slate-100 mb-[0.4vw] mt-[0.8vw]">
+                  <Lock className="w-[1vw] h-[1vw] text-blue-600" />
+                  <span className="text-[0.85vw] font-bold text-slate-800 uppercase tracking-wider">Security</span>
+                </div>
+                <div className="space-y-[0.4vw]">
+                  <label className="text-[0.8vw] font-bold text-slate-700 flex items-center gap-[0.4vw]"><Lock className="w-[0.9vw] h-[0.9vw] text-slate-400" /> Password *</label>
+                  <input type="password" required value={regData.password} onChange={e => setRegData({...regData, password: e.target.value})} className="w-full border border-slate-200 p-[0.6vw] rounded-[0.4vw] outline-none focus:ring-2 focus:ring-blue-500/20 text-[0.85vw]" />
+                </div>
+                <div className="space-y-[0.4vw]">
+                  <label className="text-[0.8vw] font-bold text-slate-700 flex items-center gap-[0.4vw]"><Lock className="w-[0.9vw] h-[0.9vw] text-slate-400" /> Confirm Password *</label>
+                  <input type="password" required value={regData.confirmPassword} onChange={e => setRegData({...regData, confirmPassword: e.target.value})} className="w-full border border-slate-200 p-[0.6vw] rounded-[0.4vw] outline-none focus:ring-2 focus:ring-blue-500/20 text-[0.85vw]" />
+                </div>
+                
+                <div className="col-span-2 pt-[1.5vw] mt-[0.5vw] border-t border-slate-100 flex justify-end gap-[0.8vw]">
+                  <button type="button" onClick={() => setShowRegModal(false)} className="px-[1.5vw] py-[0.7vw] text-slate-600 hover:bg-slate-100 rounded-[0.6vw] text-[0.85vw] font-semibold transition-all">Cancel</button>
+                  <button type="submit" className="px-[2vw] py-[0.7vw] bg-blue-600 text-white rounded-[0.6vw] text-[0.85vw] font-bold shadow-lg shadow-blue-100 hover:bg-blue-700 transition-all">
+                    {editingEmp ? "Update Profile" : "Complete Registration"}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      <DepartmentMasterModal 
+        isOpen={showDeptModal} 
+        onClose={() => setShowDeptModal(false)} 
+        departments={departments}
+        onSave={handleDeptSave}
+      />
+    </div>
+  );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Main SystemSettingsPage
 // ─────────────────────────────────────────────────────────────────────────────
 const SystemSettingsPage = () => {
@@ -2015,12 +2456,14 @@ const SystemSettingsPage = () => {
         setFlows(s);
         setOrigFlows(JSON.parse(JSON.stringify(s)));
 
-        // Departments from Employees
+        // Departments
+        const deptRes = await axios.get(`${API_URL}/master/settings/departments`);
+        setDepartments(deptRes.data || DEFAULT_DEPTS);
+
+        // Employees
         const emps = empRes.data;
         setEmployees(emps);
         sessionStorage.setItem("all_employees", JSON.stringify(emps));
-        const depts = [...new Set(emps.map((e) => e.department).filter(Boolean))];
-        setDepartments([...new Set([...DEFAULT_DEPTS, ...depts])]);
 
         // Column Visibility
         if (colRes.data) {
@@ -2059,7 +2502,7 @@ const SystemSettingsPage = () => {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-[0.5vw] px-[1.2vw] py-[0.8vw] text-[0.82vw] font-semibold cursor-pointer transition-all border-b-2 ${isActive ? "border-blue-600 text-blue-700 bg-white" : "border-transparent text-slate-500 hover:text-slate-700 hover:bg-slate-100"}`}
+                className={`flex items-center gap-[0.5vw] px-[1.2vw] py-[0.8vw] text-[0.82vw] font-semibold cursor-pointer transition-all border-b-2 ${isActive ? "border-blue-600 text-blue-700 bg-white" : "border-transparent text-gray-800 hover:text-slate-700 hover:bg-slate-100"}`}
               >
                 <Icon className="w-[1vw] h-[1vw]" />
                 {tab.label}
@@ -2079,7 +2522,7 @@ const SystemSettingsPage = () => {
                 <h2 className="text-[0.9vw] font-bold text-slate-900">
                   Party Type Categories
                 </h2>
-                <p className="text-[0.7vw] text-slate-500">
+                <p className="text-[0.7vw] text-gray-800">
                   Manage customer categories used across the system
                 </p>
               </div>
@@ -2103,7 +2546,7 @@ const SystemSettingsPage = () => {
               </div>
               <div>
                 <h2 className="text-[0.9vw] font-bold text-slate-900">Product Segments</h2>
-                <p className="text-[0.7vw] text-slate-500">Define product lines for auto-completion</p>
+                <p className="text-[0.7vw] text-gray-800">Define product lines for auto-completion</p>
               </div>
               <div className="ml-auto text-[0.72vw] text-gray-700 bg-teal-100 px-[0.6vw] py-[0.25vw] rounded-full font-bold">
                 {segments.length} segments
@@ -2124,7 +2567,7 @@ const SystemSettingsPage = () => {
                 <h2 className="text-[0.9vw] font-bold text-slate-900">
                   Call Escalation Flows
                 </h2>
-                <p className="text-[0.7vw] text-slate-500">
+                <p className="text-[0.7vw] text-gray-800">
                   Define per-level escalation paths, engineers & SLA durations
                 </p>
               </div>
@@ -2151,12 +2594,33 @@ const SystemSettingsPage = () => {
                 <h2 className="text-[0.9vw] font-bold text-slate-900">
                   Service Material Inward SLA
                 </h2>
-                <p className="text-[0.7vw] text-slate-500">
+                <p className="text-[0.7vw] text-gray-800">
                   Define escalation levels, teams & SLA durations for service material cases
                 </p>
               </div>
             </div>
             <ServiceMaterialEscalationSection departments={departments} />
+          </div>
+        )}
+
+        {/* ── Tab: Employees ── */}
+        {activeTab === "employees" && (
+          <div>
+            <div className="flex items-center gap-[0.8vw] px-[1.2vw] py-[0.7vw] border-b border-slate-100 bg-gradient-to-r from-purple-50 to-white">
+              <div className="w-[1.8vw] h-[1.8vw] rounded-[0.4vw] bg-gradient-to-br from-purple-600 to-purple-700 flex items-center justify-center flex-shrink-0">
+                <Users className="w-[0.9vw] h-[0.9vw] text-white" />
+              </div>
+              <div>
+                <h2 className="text-[0.9vw] font-bold text-slate-900">Employee Management</h2>
+                <p className="text-[0.7vw] text-gray-800">Register and manage employee profiles and departments</p>
+              </div>
+            </div>
+            <EmployeeManagementSection 
+              employees={employees} 
+              setEmployees={setEmployees}
+              departments={departments}
+              setDepartments={setDepartments}
+            />
           </div>
         )}
 
@@ -2171,7 +2635,7 @@ const SystemSettingsPage = () => {
                 <h2 className="text-[0.9vw] font-bold text-slate-900">
                   Database Column Visibility
                 </h2>
-                <p className="text-[0.7vw] text-slate-500">
+                <p className="text-[0.7vw] text-gray-800">
                   Show or hide columns in the Customer Database table
                 </p>
               </div>
