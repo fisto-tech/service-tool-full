@@ -16,7 +16,13 @@ const productSchema = new mongoose.Schema({
   _assignedSegment: String,
   _resolved: { type: Boolean, default: false },
   _supportRequested: { type: Boolean, default: false },
-  _escalationHistory: [mongoose.Schema.Types.Mixed]
+  _escalationHistory: [mongoose.Schema.Types.Mixed],
+  // SLA escalation tracking
+  _deadline: Date,
+  _isCritical: { type: Boolean, default: false },
+  _levelPointer: { type: Number, default: 0 },      // which step in SLA flow
+  _escalationPointer: { type: Number, default: 0 }, // which engineer within that step
+  _productClosure: mongoose.Schema.Types.Mixed,
 });
 
 const serviceCallSchema = new mongoose.Schema({
@@ -27,7 +33,7 @@ const serviceCallSchema = new mongoose.Schema({
   contactNumber: String,
   location: String,
   priority: { type: String, enum: ['Low', 'Medium', 'High', 'Critical'], default: 'Medium' },
-  status: { type: String, default: 'Registered' }, // Registered, Assigned, Open, Pending, Resolved
+  status: { type: String, default: 'Registered', enum: ['Registered', 'Assigned', 'Open', 'Pending', 'Resolved', 'Critical', 'Escalated'] },
   dateTime: { type: Date, default: Date.now },
   timestamp: { type: Date, default: Date.now },
   segment: String,

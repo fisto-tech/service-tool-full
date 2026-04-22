@@ -3,10 +3,10 @@ import {
   Search, X, User, CheckCircle, Clock,
   ArrowRight, Activity, Shield, Package,
   Layers, ChevronDown, ChevronUp, Users,
-  AlertCircle, Tag, CheckSquare,
-  MapPin, Phone, Calendar, AlertTriangle,
+  AlertCircle, Tag, CheckSquare, AlertTriangle,
+  MapPin, Phone, Calendar,
   UserPlus, Hash, Settings, Square, ChevronLeft, ChevronRight,
-  ClipboardList, Briefcase, Info
+  ClipboardList, Briefcase, Info, Loader2
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import axios from "axios";
@@ -54,8 +54,8 @@ const buildSegmentGroups = (calls) => {
     });
     Object.entries(segMap).forEach(([seg, items]) => {
       groups.push({
-        groupKey: `${c.id}||${seg}`,
-        callId: c.id,
+        groupKey: `${c._id || c.id}||${seg}`,
+        callId: c._id || c.id,
         callNumber: c.callNumber,
         customerName: c.customerName,
         partyCode: c.partyCode,
@@ -86,10 +86,14 @@ export default function ServiceCallAssignment() {
   const [resMins, setResMins] = useState(0);
   const [priorityFilter, setPriorityFilter] = useState("All");
   const [allFlows, setAllFlows] = useState({});
+  const [slaConfig, setSlaConfig]   = useState(null); // { configured, level0, steps }
+  const [slaLoading, setSlaLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const { toast } = useNotification();
 
   useEffect(() => {
     const fetchData = async () => {
+      setIsLoading(true);
       try {
         const [callRes, empRes, flowRes] = await Promise.all([
           axios.get(`${API_URL}/service-calls/pending`),
@@ -97,18 +101,39 @@ export default function ServiceCallAssignment() {
           axios.get(`${API_URL}/master/escalation-flows`)
         ]);
 
-        // Build groups from backend calls
-        setGroups(buildSegmentGroups(callRes.data));
-        setEmployees(empRes.data);
-        
         const flows = {};
         flowRes.data.forEach(f => {
           flows[f.type] = f.steps;
         });
         setAllFlows(flows);
+
+        // Filter out calls where all unassigned products have reached the end of their escalation chain
+        const custDb = lsLoad(CUSTOMER_DB_KEY, []);
+        const validCalls = callRes.data.filter(c => {
+          const custRow = custDb.find(r => r.partyCode === c.partyCode);
+          const partyType = custRow?.partyType || c.customerType || "All";
+          
+          return (c.products || []).some(p => {
+            // Only consider products that are not yet assigned or resolved
+            if (p._assigned || p._resolved) return false;
+            
+            const seg = p.productSegment || "Default";
+            const flowKey = `${partyType}|${seg}`;
+            const flowSteps = flows[flowKey] || flows[`${partyType}|Default`] || flows[partyType] || [];
+            
+            // A product is "dead" if its escalation level has reached or exceeded the flow length
+            return (p._escalationLevel || 0) < flowSteps.length;
+          });
+        });
+
+        // Build groups from filtered calls
+        setGroups(buildSegmentGroups(validCalls));
+        setEmployees(empRes.data);
       } catch (err) {
         console.error("Fetch failed", err);
         toast("Failed to load data from server", "error");
+      } finally {
+        setIsLoading(false);
       }
     };
     fetchData();
@@ -141,12 +166,32 @@ export default function ServiceCallAssignment() {
     ];
   }, [selectedGroup]);
 
+  // Fetch SLA config whenever a new group is selected
   useEffect(() => {
-    if (selectedFlow?.[0]) {
-      setResHours(selectedFlow[0].durationHours || 0);
-      setResMins(selectedFlow[0].durationMins || 0);
-    }
-  }, [selectedFlow]);
+    if (!selectedGroup) { setSlaConfig(null); return; }
+    setSlaLoading(true);
+    const custDb  = lsLoad(CUSTOMER_DB_KEY, []);
+    const custRow = custDb.find(r => r.partyCode === selectedGroup.partyCode);
+    const partyType = custRow?.partyType || selectedGroup.customerType || "All";
+    axios.get(`${API_URL}/service-calls/sla-employees`, {
+      params: { customerType: partyType, segment: selectedGroup.segment }
+    }).then(res => {
+      setSlaConfig(res.data);
+      if (res.data.configured && res.data.level0) {
+        setResHours(res.data.level0.durationHours || 0);
+        setResMins(res.data.level0.durationMins  || 0);
+      } else if (selectedFlow?.[0]) {
+        setResHours(selectedFlow[0].durationHours || 0);
+        setResMins(selectedFlow[0].durationMins  || 0);
+      }
+    }).catch(() => {
+      setSlaConfig({ configured: false });
+      if (selectedFlow?.[0]) {
+        setResHours(selectedFlow[0].durationHours || 0);
+        setResMins(selectedFlow[0].durationMins  || 0);
+      }
+    }).finally(() => setSlaLoading(false));
+  }, [selectedGroup]);
 
   const processedEmployees = useMemo(() => {
     const queue = lsLoad(ESCALATION_KEY, []);
@@ -157,33 +202,50 @@ export default function ServiceCallAssignment() {
         if (assignedId && p.status !== "Rectified") workloadMap[assignedId] = (workloadMap[assignedId] || 0) + 1;
       });
     });
-    if (!selectedGroup || !selectedFlow) return employees.map(e => ({ ...e, activeTasks: workloadMap[e.userId] || 0 }));
-    const step0 = selectedFlow[0] || {};
-    const l1EngIds = step0.engineerIds || [];
+    // Determine eligible set: prefer SLA API response, fall back to local flow
+    let eligibleIds  = new Set();
+    let useEligible  = false;
+    if (slaConfig?.configured && slaConfig.level0?.engineers?.length > 0) {
+      slaConfig.level0.engineers.forEach(e => eligibleIds.add(e.userId));
+      useEligible = true;
+    } else if (!slaConfig && selectedFlow) {
+      const ids = selectedFlow[0]?.engineerIds || [];
+      if (ids.length) { ids.forEach(id => eligibleIds.add(id)); useEligible = true; }
+    }
     return employees.map(e => {
       const activeTasks = workloadMap[e.userId] || 0;
-      let isEligible = l1EngIds.length > 0 ? l1EngIds.includes(e.userId) : e.department === step0.dept;
+      const isEligible  = useEligible ? eligibleIds.has(e.userId) : true;
       return { ...e, isEligible, isRecommended: isEligible && activeTasks < 3, activeTasks };
     });
-  }, [selectedGroup, selectedFlow, employees]);
+  }, [selectedGroup, selectedFlow, employees, slaConfig]);
+
+  const slaIsConfigured = slaConfig?.configured === true;
 
   const filteredEmployees = useMemo(() => {
-    const s = engSearch.toLowerCase();
-    return processedEmployees.filter(e => !s || e.name?.toLowerCase().includes(s) || e.department?.toLowerCase().includes(s));
-  }, [processedEmployees, engSearch]);
+    const s    = engSearch.toLowerCase();
+    const pool = slaIsConfigured
+      ? processedEmployees.filter(e => e.isEligible)
+      : processedEmployees;
+    return pool.filter(e => !s || e.name?.toLowerCase().includes(s) || e.department?.toLowerCase().includes(s));
+  }, [processedEmployees, engSearch, slaIsConfigured]);
 
   const handleAssign = async () => {
     if (!selectedGroup || !selectedEngineer) return;
     setIsAssigning(true);
     try {
+      const custDb   = lsLoad(CUSTOMER_DB_KEY, []);
+      const custRow  = custDb.find(r => r.partyCode === selectedGroup.partyCode);
+      const partyType = custRow?.partyType || selectedGroup.customerType || "All";
       const payload = {
-        callId: selectedGroup.callId,
+        callId:         selectedGroup.callId,
         productIndices: selectedGroup.products.map(p => p.productIdx),
-        engineerId: selectedEngineer.userId,
-        engineerName: selectedEngineer.name,
-        department: selectedEngineer.department,
+        engineerId:     selectedEngineer.userId,
+        engineerName:   selectedEngineer.name,
+        department:     selectedEngineer.department,
         resHours,
-        resMins
+        resMins,
+        segment:        selectedGroup.segment,
+        customerType:   partyType,
       };
 
       await axios.post(`${API_URL}/service-calls/assign`, payload);
@@ -254,7 +316,16 @@ export default function ServiceCallAssignment() {
               </tr>
             </thead>
             <tbody className="divide-y divide-blue-100">
-              {filteredGroups.length === 0 ? (
+              {isLoading ? (
+                <tr>
+                  <td colSpan={7} className="py-[10vh] text-center">
+                    <div className="flex flex-col items-center justify-center gap-[1vw]">
+                      <Loader2 className="w-[3vw] h-[3vw] animate-spin text-blue-600" />
+                      <span className="text-[1vw] font-bold text-blue-600">Loading Assignments...</span>
+                    </div>
+                  </td>
+                </tr>
+              ) : filteredGroups.length === 0 ? (
                 <tr><td colSpan={7} className="py-[10vh] text-center text-black italic font-normal">No records found.</td></tr>
               ) : (
                 filteredGroups.map((g, idx) => {
@@ -353,6 +424,16 @@ export default function ServiceCallAssignment() {
                 </button>
               </div>
 
+              {/* SLA config warning */}
+              {!slaLoading && !slaIsConfigured && selectedGroup && (
+                <div className="mx-[1.5vw] mt-[0.7vw] flex items-center gap-[0.6vw] bg-yellow-50 border border-yellow-200 rounded-lg px-[1vw] py-[0.45vw]">
+                  <AlertTriangle className="w-[0.9vw] h-[0.9vw] text-yellow-600 flex-shrink-0" />
+                  <span className="text-[0.72vw] text-yellow-700 font-medium">
+                    No SLA configured for this Customer Type &amp; Segment — showing all employees. Default escalation order will apply.
+                  </span>
+                </div>
+              )}
+
               {/* 1. TOP SPLIT (Width Fully) - Contact Related Details */}
               <div className="p-[1.5vw] bg-slate-50 border-b border-blue-50 grid grid-cols-5 gap-[1.5vw]">
                 <div className="flex flex-col gap-[0.2vw]">
@@ -434,7 +515,7 @@ export default function ServiceCallAssignment() {
                           </div>
                           <div className="space-y-[0.4vw]">
                             {selectedGroup.products.map(({ p, productIdx }) => (
-                              <div key={productIdx} className="bg-white p-[0.8vw] rounded-lg border border-blue-50 flex items-center justify-between text-[0.8vw]">
+                              <div key={productIdx} className="bg-white p-[0.8vw] rounded-lg border border-blue-300 flex items-center justify-between text-[0.8vw]">
                                 <span className="text-black font-semibold">{p.productModel || p.itemCode}</span>
                                 <span className="text-black font-normal">SN: {p.serialNumber || "—"}</span>
                               </div>
@@ -449,7 +530,7 @@ export default function ServiceCallAssignment() {
                           </div>
                           <div className="flex items-center gap-[1.5vw]">
                             <div className="flex-1 flex flex-col gap-[0.4vw]">
-                              <span className="text-[0.6vw] font-bold text-blue-600 uppercase tracking-wide">Target Hours</span>
+                              <span className="text-[0.6vw] font-bold text-gray-800 uppercase">Target Hours</span>
                               <input 
                                 type="number" 
                                 value={resHours} 
@@ -458,7 +539,7 @@ export default function ServiceCallAssignment() {
                               />
                             </div>
                             <div className="flex-1 flex flex-col gap-[0.4vw]">
-                              <span className="text-[0.6vw] font-bold text-blue-600 uppercase tracking-wide">Minutes</span>
+                              <span className="text-[0.6vw] font-bold text-gray-800 uppercase">Minutes</span>
                               <input 
                                 type="number" 
                                 value={resMins} 

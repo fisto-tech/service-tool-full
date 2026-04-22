@@ -7,12 +7,13 @@ import {
   AlertCircle, ChevronRight, Layers, Phone, Mail, Share2,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import axios from "axios";
+import { useNotification } from "../components/NotificationContext";
 import useEscalationWorker from "../service/useEscalationWorker";
 
-// ── Storage keys ──────────────────────────────────────────────────────────────
-const ESCALATION_KEY       = "escalation_queue_v1";
-const SUPPORT_REQ_KEY      = "support_requests_v1";
-const FIELD_VISIT_KEY      = "field_visits_v1";
+const API_URL = import.meta.env.VITE_API_URL;
+
+// ── Storage keys (Legacy) ──────────────────────────────────────────────────────────────
 const EMPLOYEES_KEY        = "employees";
 const ESCALATION_FLOWS_KEY = "escalation_flows_v2";
 
@@ -21,8 +22,6 @@ const RESOLUTION_TYPES = ["Fixed", "Replaced", "No Fault Found", "Partially Fixe
 // ── Helpers ───────────────────────────────────────────────────────────────────
 const load  = (key, fb = []) => { try { return JSON.parse(localStorage.getItem(key) || JSON.stringify(fb)); } catch { return fb; } };
 const save  = (key, val)     => localStorage.setItem(key, JSON.stringify(val));
-const loadQ = ()             => load(ESCALATION_KEY, []);
-const saveQ = (q)            => save(ESCALATION_KEY, q);
 
 // ── Product status helper ─────────────────────────────────────────────────────
 const getProductStatus = (prod) => {
@@ -622,16 +621,19 @@ const SupportReqActionPanel = ({ req, currentUser, onDone }) => {
   const [resolutionType, setResType] = useState("Fixed");
   const [remarks, setRemarks]        = useState("");
 
-  const handleClose = () => {
+  const handleClose = async () => {
     if (!remarks.trim()) { alert("Please provide resolution notes."); return; }
-    onDone({ status: "Resolved", resolutionNotes: remarks, resolvedAt: new Date().toISOString(), resolutionType });
-    const q = loadQ();
-    const upd = q.map(e => {
-      if (e.callId !== req.callId) return e;
-      const products = (e.products || []).map((p, i) => i === req.productIdx ? { ...p, _resolved: true, _productClosure: { status: "Closed", resolutionType, remarks, closedAt: new Date().toISOString() } } : p);
-      return { ...e, products };
-    });
-    saveQ(upd);
+    try {
+      await axios.patch(`${API_URL}/service-calls/support/${req._id}/resolve`, {
+        status: "Resolved",
+        resolutionNotes: remarks,
+        resolutionType,
+        resolvedAt: new Date().toISOString()
+      });
+      onDone();
+    } catch (err) {
+      alert("Failed to resolve support request");
+    }
   };
 
   return (action === "close" ? (
@@ -650,23 +652,19 @@ const SupportReqActionPanel = ({ req, currentUser, onDone }) => {
   ));
 };
 
-const SupportRequestsTab = ({ currentUser }) => {
-  const [reqs, setReqs] = useState([]);
-  useEffect(() => {
-    const l = () => setReqs(load(SUPPORT_REQ_KEY, []).filter(r => r.supportPerson?.userId === currentUser?.userId && r.status !== "Resolved"));
-    l(); const i = setInterval(l, 2000); return () => clearInterval(i);
-  }, [currentUser]);
+const SupportRequestsTab = ({ currentUser, reqs, onRefresh }) => {
+  const activeReqs = reqs.filter(r => r.status !== "Resolved");
 
   return (
     <div className="space-y-[0.8vw]">
       <div className="bg-white rounded-[0.6vw] p-[1vw] border border-gray-200 flex items-center justify-between">
         <div className="flex items-center gap-[0.5vw]"><HelpCircle className="w-[1.2vw] h-[1.2vw] text-orange-500" /><h2 className="text-[1.1vw] font-bold text-gray-800">Support Requests</h2></div>
-        <Badge label={`${reqs.length} Active`} color="orange" />
+        <Badge label={`${activeReqs.length} Active`} color="orange" />
       </div>
-      {reqs.length === 0 ? <div className="bg-white rounded-[0.5vw] p-[3vw] text-center border border-gray-100 text-gray-400">No open support requests at this time.</div> : (
+      {activeReqs.length === 0 ? <div className="bg-white rounded-[0.5vw] p-[3vw] text-center border border-gray-100 text-gray-400">No open support requests at this time.</div> : (
         <div className="grid gap-[0.8vw]">
-          {reqs.map(r => (
-            <div key={r.id} className="bg-white rounded-[0.5vw] border border-gray-200 p-[0.8vw] shadow-sm flex flex-col gap-[0.5vw] transition-all hover:border-blue-300">
+          {activeReqs.map(r => (
+            <div key={r._id} className="bg-white rounded-[0.5vw] border border-gray-200 p-[0.8vw] shadow-sm flex flex-col gap-[0.5vw] transition-all hover:border-blue-300">
                <div className="flex justify-between items-start">
                  <div>
                    <div className="flex items-center gap-[0.4vw]">
@@ -679,7 +677,7 @@ const SupportRequestsTab = ({ currentUser }) => {
                <div className="bg-orange-50/50 border border-orange-100 rounded-[0.4vw] p-[0.6vw] text-[0.75vw] text-gray-700">
                  <strong className="text-orange-800">Support Notes:</strong> {r.notes}
                </div>
-               <SupportReqActionPanel req={r} currentUser={currentUser} onDone={(d) => { const all = load(SUPPORT_REQ_KEY, []); save(SUPPORT_REQ_KEY, all.map(x => x.id === r.id ? { ...x, ...d, status: "Resolved" } : x)); }} />
+               <SupportReqActionPanel req={r} currentUser={currentUser} onDone={onRefresh} />
             </div>
           ))}
         </div>
@@ -688,32 +686,37 @@ const SupportRequestsTab = ({ currentUser }) => {
   );
 };
 
-const VisitsTab = ({ type, currentUser }) => {
-  const [visits, setVisits] = useState([]);
-  useEffect(() => {
-    const l = () => setVisits(load(FIELD_VISIT_KEY, []).filter(v => v.assignedTo === currentUser?.userId && v.type === type && v.visitStatus !== "Closed"));
-    l(); const i = setInterval(l, 2000); return () => clearInterval(i);
-  }, [currentUser, type]);
+const VisitsTab = ({ type, visits, onRefresh }) => {
+  const activeVisits = visits.filter(v => v.visitStatus !== "Closed");
+
+  const handleCloseVisit = async (visitId) => {
+    try {
+      await axios.patch(`${API_URL}/service-calls/field-visit/${visitId}/close`);
+      onRefresh();
+    } catch (err) {
+      alert("Failed to close field visit");
+    }
+  };
 
   return (
     <div className="space-y-[0.8vw]">
       <div className="bg-white rounded-[0.6vw] p-[1vw] border border-gray-200 flex items-center justify-between">
         <div className="flex items-center gap-[0.5vw]"><MapPin className="w-[1.2vw] h-[1.2vw] text-blue-600" /><h2 className="text-[1.1vw] font-bold text-gray-800">{type} Schedule</h2></div>
-        <Badge label={`${visits.length} Scheduled`} color="blue" />
+        <Badge label={`${activeVisits.length} Scheduled`} color="blue" />
       </div>
-      {visits.length === 0 ? <div className="bg-white rounded-[0.5vw] p-[3vw] text-center border border-gray-100 text-gray-500">No upcoming field visits.</div> : (
+      {activeVisits.length === 0 ? <div className="bg-white rounded-[0.5vw] p-[3vw] text-center border border-gray-100 text-gray-500">No upcoming field visits.</div> : (
         <div className="grid gap-[0.8vw]">
-          {visits.map(v => (
-            <div key={v.id} className="bg-white rounded-[0.5vw] border border-gray-200 p-[0.8vw] shadow-sm flex flex-col gap-[0.6vw] hover:border-blue-300 transition-all">
+          {activeVisits.map(v => (
+            <div key={v._id} className="bg-white rounded-[0.5vw] border border-gray-200 p-[0.8vw] shadow-sm flex flex-col gap-[0.6vw] hover:border-blue-300 transition-all">
               <div className="flex justify-between items-start">
                 <span className="text-[0.95vw] font-bold text-gray-800">{v.callNumber}</span>
-                <Badge label={`Scheduled: ${v.visitDate}`} color="blue" />
+                <Badge label={`Scheduled: ${new Date(v.visitDate).toLocaleDateString()}`} color="blue" />
               </div>
               <div className="text-[0.75vw] text-gray-700 bg-blue-50/50 border border-blue-100 p-[0.6vw] rounded-[0.4vw]">
                 <strong className="text-blue-800">Diagnosis Summary:</strong> {v.diagnosisSummary || "No summary provided."}
               </div>
               <button 
-                onClick={() => { const all = load(FIELD_VISIT_KEY, []); save(FIELD_VISIT_KEY, all.map(x => x.id === v.id ? { ...x, visitStatus: "Closed", closedAt: new Date().toISOString() } : x)); }} 
+                onClick={() => handleCloseVisit(v._id)} 
                 className="self-start px-[0.85vw] py-[0.45vw] bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 rounded-[0.4vw] text-[0.72vw] font-bold flex items-center gap-[0.3vw] transition-all">
                 <CheckSquare className="w-[0.8vw] h-[0.8vw]" /> Mark Completed
               </button>
@@ -725,70 +728,63 @@ const VisitsTab = ({ type, currentUser }) => {
   );
 };
 
-const ReportsTab = ({ currentUser }) => {
+const ReportsTab = ({ currentUser, queue, supportReqs, fieldVisits }) => {
   const [activities, setActivities] = useState([]);
 
   useEffect(() => {
-    const fetchReports = () => {
-      const uid = currentUser?.userId;
-      if (!uid) return;
-      const acts = [];
+    const uid = currentUser?.userId;
+    if (!uid) return;
+    const acts = [];
 
-      // 1. Product Closures
-      const allQ = loadQ();
-      allQ.forEach(e => {
-        (e.products || []).forEach((p, i) => {
-          if (p._assignedEngineerId === uid && p._productClosure?.updatedAt) {
-             acts.push({
-               id: `prod_${e.callId}_${i}_${p._productClosure.updatedAt}`,
-               type: "Product Update",
-               title: `Call ${e.callNumber} • ${p.productModel || p.itemCode}`,
-               date: p._productClosure.updatedAt,
-               details: p._productClosure.remarks,
-               status: p._productClosure.status,
-               color: p._productClosure.status === "Closed" ? "green" : (p._productClosure.status === "Pending" ? "yellow" : "blue")
-             });
-          }
-        });
+    // 1. Product Closures
+    queue.forEach(e => {
+      (e.products || []).forEach((p, i) => {
+        if (p._assignedEngineerId === uid && p._productClosure?.updatedAt) {
+           acts.push({
+             id: `prod_${e.callId}_${i}_${p._productClosure.updatedAt}`,
+             type: "Product Update",
+             title: `Call ${e.callNumber} • ${p.productModel || p.itemCode}`,
+             date: p._productClosure.updatedAt,
+             details: p._productClosure.remarks,
+             status: p._productClosure.status,
+             color: p._productClosure.status === "Closed" ? "green" : (p._productClosure.status === "Pending" ? "yellow" : "blue")
+           });
+        }
       });
+    });
 
-      // 2. Resolved Support Requests
-      const reqs = load(SUPPORT_REQ_KEY, []).filter(r => r.supportPerson?.userId === uid && r.status === "Resolved");
-      reqs.forEach(r => {
-        acts.push({
-          id: `sup_${r.id}`,
-          type: "Support Resolved",
-          title: `Call ${r.callNumber} • ${r.product?.productModel || 'Product'}`,
-          date: r.resolvedAt,
-          details: r.resolutionNotes ? `Resolution: ${r.resolutionNotes} (${r.resolutionType})` : `Resolved via ${r.resolutionType}`,
-          status: "Resolved",
-          color: "green"
-        });
+    // 2. Resolved Support Requests
+    const resolvedReqs = supportReqs.filter(r => r.status === "Resolved");
+    resolvedReqs.forEach(r => {
+      acts.push({
+        id: `sup_${r._id}`,
+        type: "Support Resolved",
+        title: `Call ${r.callNumber} • ${r.product?.productModel || 'Product'}`,
+        date: r.resolvedAt,
+        details: r.resolutionNotes ? `Resolution: ${r.resolutionNotes} (${r.resolutionType})` : `Resolved via ${r.resolutionType}`,
+        status: "Resolved",
+        color: "green"
       });
+    });
 
-      // 3. Completed Field Visits
-      const visits = load(FIELD_VISIT_KEY, []).filter(v => v.assignedTo === uid && v.visitStatus === "Closed");
-      visits.forEach(v => {
-        acts.push({
-          id: `vis_${v.id}`,
-          type: "Field Visit Completed",
-          title: `Call ${v.callNumber} • Scheduled ${v.visitDate}`,
-          date: v.closedAt || v.createdAt,
-          details: v.diagnosisSummary || "No diagnosis provided.",
-          status: "Completed",
-          color: "green"
-        });
+    // 3. Completed Field Visits
+    const completedVisits = fieldVisits.filter(v => v.visitStatus === "Closed");
+    completedVisits.forEach(v => {
+      acts.push({
+        id: `vis_${v._id}`,
+        type: "Field Visit Completed",
+        title: `Call ${v.callNumber} • Scheduled ${new Date(v.visitDate).toLocaleDateString()}`,
+        date: v.closedAt || v.createdAt,
+        details: v.diagnosisSummary || "No diagnosis provided.",
+        status: "Completed",
+        color: "green"
       });
+    });
 
-      // Sort by date (descending)
-      acts.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
-      setActivities(acts);
-    };
-
-    fetchReports();
-    const iv = setInterval(fetchReports, 5000);
-    return () => clearInterval(iv);
-  }, [currentUser]);
+    // Sort by date (descending)
+    acts.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+    setActivities(acts);
+  }, [currentUser, queue, supportReqs, fieldVisits]);
 
   const stats = {
     total: activities.length,
@@ -860,11 +856,30 @@ const ServiceCallResponse = () => {
   const [expandedCall, setExpanded] = useState(null);
   const [loggedInUser, setUser]     = useState(null);
 
+  const { toast }                   = useNotification();
+
+  const [supportReqs, setSupportReqs] = useState([]);
+  const [fieldVisits, setFieldVisits] = useState([]);
+
   useEffect(() => {
     const u = JSON.parse(sessionStorage.getItem("loggedInUser") || localStorage.getItem("loggedInUser") || "null");
     if (u) setUser(u);
-    const ld = () => setQueue(loadQ());
-    ld(); const iv = setInterval(ld, 1000); return () => clearInterval(iv);
+    const ld = async () => {
+      try {
+        const { data } = await axios.get(`${API_URL}/service-calls/active`);
+        setQueue(data.map(call => ({ ...call, callId: call._id })));
+        
+        if (u?.userId) {
+          const sRes = await axios.get(`${API_URL}/service-calls/support/${u.userId}`);
+          setSupportReqs(sRes.data);
+          const fRes = await axios.get(`${API_URL}/service-calls/field-visit/${u.userId}`);
+          setFieldVisits(fRes.data);
+        }
+      } catch (err) {
+        console.error("Error fetching data:", err);
+      }
+    };
+    ld(); const iv = setInterval(ld, 3000); return () => clearInterval(iv);
   }, []);
 
   const myEscalations = useMemo(() => {
@@ -896,8 +911,8 @@ const ServiceCallResponse = () => {
     const isAdmin = loggedInUser?.department === "Admin";
     return {
       escalation: myEscalations.length,
-      support:    load(SUPPORT_REQ_KEY, []).filter(r => r.supportPerson?.userId === uid && r.status !== "Resolved").length,
-      fieldVisit: load(FIELD_VISIT_KEY, []).filter(r => r.assignedTo === uid && r.visitStatus !== "Closed").length,
+      support:    supportReqs.filter(r => r.status !== "Resolved").length,
+      fieldVisit: fieldVisits.filter(r => r.visitStatus !== "Closed").length,
       pending:    queue.filter(e => {
         // Count entries where the user has pending products
         return (e.products || []).some(p => 
@@ -906,36 +921,56 @@ const ServiceCallResponse = () => {
         );
       }).length,
     };
-  }, [queue, loggedInUser, myEscalations]);
+  }, [queue, loggedInUser, myEscalations, supportReqs, fieldVisits]);
 
-  const handleProductClose = (callId, pIdx, d) => {
-    const upd = loadQ().map(e => {
-      if (e.callId !== callId) return e;
-      const products = (e.products || []).map((p, i) => i === pIdx ? { ...p, _productClosure: d } : p);
-      const allDone  = products.every(p => p._resolved || p._productClosure?.status === "Closed");
-      return { ...e, products, status: allDone ? "Resolved" : e.status };
-    });
-    saveQ(upd); setQueue(upd);
+  const handleProductClose = async (callId, pIdx, d) => {
+    try {
+      await axios.patch(`${API_URL}/service-calls/${callId}/product/${pIdx}/close`, d);
+      toast("Product status updated", "success");
+      
+      const { data } = await axios.get(`${API_URL}/service-calls/active`);
+      setQueue(data.map(call => ({ ...call, callId: call._id })));
+    } catch (err) {
+      toast("Failed to update product status", "error");
+    }
   };
 
-  const handleSupportRequest = (callId, pIdx, data) => {
-    const q = loadQ(); const entry = q.find(e => e.callId === callId); if (!entry) return;
-    const reqs = load(SUPPORT_REQ_KEY, []);
-    reqs.push({ id: Date.now(), ...data, callId, callNumber: entry.callNumber, productIdx: pIdx, product: entry.products[pIdx], status: "Pending", createdAt: new Date().toISOString() });
-    save(SUPPORT_REQ_KEY, reqs);
-    const upd = q.map(e => {
-       if (e.callId !== callId) return e;
-       const products = (e.products || []).map((p, i) => i === pIdx ? { ...p, _supportRequested: true, _supportPersonName: data.supportPerson.name } : p);
-       return { ...e, products, status: "Escalated" };
-    });
-    saveQ(upd); setQueue(upd);
+  const handleSupportRequest = async (callId, pIdx, data) => {
+    const entry = queue.find(e => e.callId === callId); if (!entry) return;
+    try {
+      await axios.post(`${API_URL}/service-calls/support`, {
+        callId, callNumber: entry.callNumber, productIdx: pIdx,
+        product: entry.products[pIdx], supportPerson: data.supportPerson, notes: data.notes
+      });
+      toast("Support request assigned", "success");
+      
+      const { data: qData } = await axios.get(`${API_URL}/service-calls/active`);
+      setQueue(qData.map(call => ({ ...call, callId: call._id })));
+      
+      if (loggedInUser?.userId) {
+        const sRes = await axios.get(`${API_URL}/service-calls/support/${loggedInUser.userId}`);
+        setSupportReqs(sRes.data);
+      }
+    } catch (err) {
+      toast("Failed to assign support request", "error");
+    }
   };
 
-  const handleAssignVisit = (callId, type, form, productIdx) => {
-    const entry = loadQ().find(e => e.callId === callId); if (!entry) return;
-    const records = load(FIELD_VISIT_KEY, []);
-    records.push({ id: Date.now(), ...form, callId, callNumber: entry.callNumber, productIdx, visitStatus: "Open", type, createdAt: new Date().toISOString() });
-    save(FIELD_VISIT_KEY, records);
+  const handleAssignVisit = async (callId, type, form, productIdx) => {
+    const entry = queue.find(e => e.callId === callId); if (!entry) return;
+    try {
+      await axios.post(`${API_URL}/service-calls/field-visit`, {
+        callId, callNumber: entry.callNumber, productIdx, type, ...form
+      });
+      toast("Field visit assigned", "success");
+      
+      if (loggedInUser?.userId) {
+        const fRes = await axios.get(`${API_URL}/service-calls/field-visit/${loggedInUser.userId}`);
+        setFieldVisits(fRes.data);
+      }
+    } catch (err) {
+      toast("Failed to assign field visit", "error");
+    }
   };
 
   const tabs = [
@@ -945,6 +980,20 @@ const ServiceCallResponse = () => {
     { id: "fieldvisit", label: "Field Visit",icon: MapPin,     count: liveCounts.fieldVisit, color: "bg-blue-700" },
     { id: "reports",    label: "Reports",    icon: BarChart2,  count: 0,                     color: "bg-gray-600" },
   ];
+
+  const refreshData = async () => {
+    if (!loggedInUser?.userId) return;
+    try {
+      const { data } = await axios.get(`${API_URL}/service-calls/active`);
+      setQueue(data.map(call => ({ ...call, callId: call._id })));
+      
+      const sRes = await axios.get(`${API_URL}/service-calls/support/${loggedInUser.userId}`);
+      setSupportReqs(sRes.data);
+      
+      const fRes = await axios.get(`${API_URL}/service-calls/field-visit/${loggedInUser.userId}`);
+      setFieldVisits(fRes.data);
+    } catch(err) { console.error(err); }
+  };
 
   return (
     <div className="flex flex-col h-full text-[0.85vw]">
@@ -959,9 +1008,9 @@ const ServiceCallResponse = () => {
       <div className="flex-1 overflow-y-auto pr-[0.3vw] pb-[5vw]">
         {activeTab === "escalation" && myEscalations.map(e => <EscalationCard key={e.callId} entry={e} currentUser={loggedInUser} timer={timers.find(t => t.callId === e.callId)} isExpanded={expandedCall === e.callId} onToggle={() => setExpanded(expandedCall === e.callId ? null : e.callId)} onSupportRequest={(p, d) => handleSupportRequest(e.callId, p, d)} onAssignFieldVisit={(f, p) => handleAssignVisit(e.callId, "Field Visit", f, p)} onProductClose={(p, d) => handleProductClose(e.callId, p, d)} />)}
         {activeTab === "pending"    && <PendingTab queue={queue} currentUser={loggedInUser} onProductClose={handleProductClose} onAssignFieldVisit={handleAssignVisit} expandedCall={expandedCall} setExpanded={setExpanded} onSupportRequest={handleSupportRequest} />}
-        {activeTab === "support"    && <SupportRequestsTab currentUser={loggedInUser} />}
-        {activeTab === "fieldvisit" && <VisitsTab type="Field Visit" currentUser={loggedInUser} />}
-        {activeTab === "reports"    && <ReportsTab currentUser={loggedInUser} />}
+        {activeTab === "support"    && <SupportRequestsTab currentUser={loggedInUser} reqs={supportReqs} onRefresh={refreshData} />}
+        {activeTab === "fieldvisit" && <VisitsTab type="Field Visit" visits={fieldVisits} onRefresh={refreshData} />}
+        {activeTab === "reports"    && <ReportsTab currentUser={loggedInUser} queue={queue} supportReqs={supportReqs} fieldVisits={fieldVisits} />}
       </div>
     </div>
   );

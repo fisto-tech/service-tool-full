@@ -43,7 +43,8 @@ import {
   Image as ImageIcon,
   IndianRupee,
   Activity,
-  UserPlus
+  UserPlus,
+  Loader2
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -1302,7 +1303,7 @@ const DurationPicker = ({ hours = 0, mins = 0, onChange }) => {
           onChange={(e) => onChange(hours, Number(e.target.value))}
           className="border border-slate-200 rounded-[0.3vw] px-[0.4vw] py-[0.25vw] text-[0.75vw] font-semibold text-slate-700 bg-white outline-none focus:border-blue-400 cursor-pointer"
         >
-          {[0, 15, 30, 45].map((m) => (
+          {[0, 2, 5, 15, 30, 45].map((m) => (
             <option key={m} value={m}>
               {m}m
             </option>
@@ -2425,9 +2426,11 @@ const SystemSettingsPage = () => {
   const [employees, setEmployees] = useState([]);
   const [departments, setDepartments] = useState([]);
   const [colVis, setColVis] = useState({ ...DEFAULT_COL_VIS });
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     const fetchMasterData = async () => {
+      setIsLoading(true);
       try {
         const [ptRes, segRes, flowRes, empRes, colRes, dbRes] = await Promise.all([
           axios.get(`${API_URL}/master/party-types`),
@@ -2477,6 +2480,8 @@ const SystemSettingsPage = () => {
 
       } catch (err) {
         console.error("Failed to fetch master data", err);
+      } finally {
+        setIsLoading(false);
       }
     };
     fetchMasterData();
@@ -2491,160 +2496,171 @@ const SystemSettingsPage = () => {
 
   return (
     <div className="w-full max-h-[90vh] font-sans text-[0.85vw] overflow-y-auto pr-[0.4vw]">
-      {/* Tab bar */}
-      <div className="bg-white border border-slate-200 rounded-[0.6vw] shadow-sm mb-[1vw] overflow-hidden">
-        <div className="flex border-b border-slate-200 bg-slate-50">
-          {TABS.map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-[0.5vw] px-[1.2vw] py-[0.8vw] text-[0.82vw] font-semibold cursor-pointer transition-all border-b-2 ${isActive ? "border-blue-600 text-blue-700 bg-white" : "border-transparent text-gray-800 hover:text-slate-700 hover:bg-slate-100"}`}
-              >
-                <Icon className="w-[1vw] h-[1vw]" />
-                {tab.label}
-              </button>
-            );
-          })}
+      {isLoading ? (
+        <div className="w-full h-[60vh] flex flex-col items-center justify-center gap-[1vw] bg-white border border-slate-200 rounded-[0.6vw] shadow-sm">
+          <Loader2 className="w-[3.5vw] h-[3.5vw] animate-spin text-blue-600" />
+          <div className="flex flex-col items-center">
+            <span className="text-[1.1vw] font-bold text-slate-800 uppercase tracking-widest">Loading Master Settings</span>
+            <span className="text-[0.75vw] text-slate-400 font-medium">Please wait while we sync with the server...</span>
+          </div>
         </div>
-
-        {/* ── Tab: Categories ── */}
-        {activeTab === "categories" && (
-          <div>
-            <div className="flex items-center gap-[0.8vw] px-[1.2vw] py-[0.7vw] border-b border-slate-100 bg-gradient-to-r from-slate-50 to-white">
-              <div className="w-[1.8vw] h-[1.8vw] rounded-[0.4vw] bg-gradient-to-br from-slate-600 to-slate-700 flex items-center justify-center flex-shrink-0">
-                <Tags className="w-[0.9vw] h-[0.9vw] text-white" />
-              </div>
-              <div>
-                <h2 className="text-[0.9vw] font-bold text-slate-900">
-                  Party Type Categories
-                </h2>
-                <p className="text-[0.7vw] text-gray-800">
-                  Manage customer categories used across the system
-                </p>
-              </div>
-              <div className="ml-auto text-[0.72vw] text-gray-700 bg-blue-100 px-[0.6vw] py-[0.25vw] rounded-full">
-                {partyTypes.length} categories
-              </div>
-            </div>
-            <PartyTypesSection
-              partyTypes={partyTypes}
-              setPartyTypes={setPartyTypes}
-            />
+      ) : (
+        /* Tab bar */
+        <div className="bg-white border border-slate-200 rounded-[0.6vw] shadow-sm mb-[1vw] overflow-hidden">
+          <div className="flex border-b border-slate-200 bg-slate-50">
+            {TABS.map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`flex items-center gap-[0.5vw] px-[1.2vw] py-[0.8vw] text-[0.82vw] font-semibold cursor-pointer transition-all border-b-2 ${isActive ? "border-blue-600 text-blue-700 bg-white" : "border-transparent text-gray-800 hover:text-slate-700 hover:bg-slate-100"}`}
+                >
+                  <Icon className="w-[1vw] h-[1vw]" />
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
-        )}
 
-        {/* ── Tab: Product Segments ── */}
-        {activeTab === "segments" && (
-          <div>
-            <div className="flex items-center gap-[0.8vw] px-[1.2vw] py-[0.7vw] border-b border-slate-100 bg-gradient-to-r from-teal-50 to-white">
-              <div className="w-[1.8vw] h-[1.8vw] rounded-[0.4vw] bg-gradient-to-br from-teal-600 to-teal-700 flex items-center justify-center flex-shrink-0">
-                <Package className="w-[0.9vw] h-[0.9vw] text-white" />
+          {/* ── Tab: Categories ── */}
+          {activeTab === "categories" && (
+            <div>
+              <div className="flex items-center gap-[0.8vw] px-[1.2vw] py-[0.7vw] border-b border-slate-100 bg-gradient-to-r from-slate-50 to-white">
+                <div className="w-[1.8vw] h-[1.8vw] rounded-[0.4vw] bg-gradient-to-br from-slate-600 to-slate-700 flex items-center justify-center flex-shrink-0">
+                  <Tags className="w-[0.9vw] h-[0.9vw] text-white" />
+                </div>
+                <div>
+                  <h2 className="text-[0.9vw] font-bold text-slate-900">
+                    Party Type Categories
+                  </h2>
+                  <p className="text-[0.7vw] text-gray-800">
+                    Manage customer categories used across the system
+                  </p>
+                </div>
+                <div className="ml-auto text-[0.72vw] text-gray-700 bg-blue-100 px-[0.6vw] py-[0.25vw] rounded-full">
+                  {partyTypes.length} categories
+                </div>
               </div>
-              <div>
-                <h2 className="text-[0.9vw] font-bold text-slate-900">Product Segments</h2>
-                <p className="text-[0.7vw] text-gray-800">Define product lines for auto-completion</p>
-              </div>
-              <div className="ml-auto text-[0.72vw] text-gray-700 bg-teal-100 px-[0.6vw] py-[0.25vw] rounded-full font-bold">
-                {segments.length} segments
-              </div>
+              <PartyTypesSection
+                partyTypes={partyTypes}
+                setPartyTypes={setPartyTypes}
+              />
             </div>
-            <ProductSegmentsSection segments={segments} setSegments={setSegments} />
-          </div>
-        )}
+          )}
 
-        {/* ── Tab: Escalation ── */}
-        {activeTab === "escalation" && (
-          <div>
-            <div className="flex items-center gap-[0.8vw] px-[1.2vw] py-[0.7vw] border-b border-slate-100 bg-gradient-to-r from-blue-50/60 to-white">
-              <div className="w-[1.8vw] h-[1.8vw] rounded-[0.4vw] bg-gradient-to-br from-blue-600 to-blue-700 flex items-center justify-center flex-shrink-0">
-                <PhoneCall className="w-[0.9vw] h-[0.9vw] text-white" />
+          {/* ── Tab: Product Segments ── */}
+          {activeTab === "segments" && (
+            <div>
+              <div className="flex items-center gap-[0.8vw] px-[1.2vw] py-[0.7vw] border-b border-slate-100 bg-gradient-to-r from-teal-50 to-white">
+                <div className="w-[1.8vw] h-[1.8vw] rounded-[0.4vw] bg-gradient-to-br from-teal-600 to-teal-700 flex items-center justify-center flex-shrink-0">
+                  <Package className="w-[0.9vw] h-[0.9vw] text-white" />
+                </div>
+                <div>
+                  <h2 className="text-[0.9vw] font-bold text-slate-900">Product Segments</h2>
+                  <p className="text-[0.7vw] text-gray-800">Define product lines for auto-completion</p>
+                </div>
+                <div className="ml-auto text-[0.72vw] text-gray-700 bg-teal-100 px-[0.6vw] py-[0.25vw] rounded-full font-bold">
+                  {segments.length} segments
+                </div>
               </div>
-              <div>
-                <h2 className="text-[0.9vw] font-bold text-slate-900">
-                  Call Escalation Flows
-                </h2>
-                <p className="text-[0.7vw] text-gray-800">
-                  Define per-level escalation paths, engineers & SLA durations
-                </p>
-              </div>
+              <ProductSegmentsSection segments={segments} setSegments={setSegments} />
             </div>
-            <EscalationSection
-              partyTypes={partyTypes}
-              segments={segments}
-              flows={flows}
-              setFlows={setFlows}
-              departments={departments}
-              employees={employees}
-            />
-          </div>
-        )}
+          )}
 
-        {/* ── Tab: Service Material Escalation ── */}
-        {activeTab === "service-escalation" && (
-          <div>
-            <div className="flex items-center gap-[0.8vw] px-[1.2vw] py-[0.7vw] border-b border-slate-100 bg-gradient-to-r from-orange-50/60 to-white">
-              <div className="w-[1.8vw] h-[1.8vw] rounded-[0.4vw] bg-gradient-to-br from-orange-600 to-orange-700 flex items-center justify-center flex-shrink-0">
-                <Wrench className="w-[0.9vw] h-[0.9vw] text-white" />
+          {/* ── Tab: Escalation ── */}
+          {activeTab === "escalation" && (
+            <div>
+              <div className="flex items-center gap-[0.8vw] px-[1.2vw] py-[0.7vw] border-b border-slate-100 bg-gradient-to-r from-blue-50/60 to-white">
+                <div className="w-[1.8vw] h-[1.8vw] rounded-[0.4vw] bg-gradient-to-br from-blue-600 to-blue-700 flex items-center justify-center flex-shrink-0">
+                  <PhoneCall className="w-[0.9vw] h-[0.9vw] text-white" />
+                </div>
+                <div>
+                  <h2 className="text-[0.9vw] font-bold text-slate-900">
+                    Call Escalation Flows
+                  </h2>
+                  <p className="text-[0.7vw] text-gray-800">
+                    Define per-level escalation paths, engineers & SLA durations
+                  </p>
+                </div>
               </div>
-              <div>
-                <h2 className="text-[0.9vw] font-bold text-slate-900">
-                  Service Material Inward SLA
-                </h2>
-                <p className="text-[0.7vw] text-gray-800">
-                  Define escalation levels, teams & SLA durations for service material cases
-                </p>
-              </div>
+              <EscalationSection
+                partyTypes={partyTypes}
+                segments={segments}
+                flows={flows}
+                setFlows={setFlows}
+                departments={departments}
+                employees={employees}
+              />
             </div>
-            <ServiceMaterialEscalationSection departments={departments} />
-          </div>
-        )}
+          )}
 
-        {/* ── Tab: Employees ── */}
-        {activeTab === "employees" && (
-          <div>
-            <div className="flex items-center gap-[0.8vw] px-[1.2vw] py-[0.7vw] border-b border-slate-100 bg-gradient-to-r from-purple-50 to-white">
-              <div className="w-[1.8vw] h-[1.8vw] rounded-[0.4vw] bg-gradient-to-br from-purple-600 to-purple-700 flex items-center justify-center flex-shrink-0">
-                <Users className="w-[0.9vw] h-[0.9vw] text-white" />
+          {/* ── Tab: Service Material Escalation ── */}
+          {activeTab === "service-escalation" && (
+            <div>
+              <div className="flex items-center gap-[0.8vw] px-[1.2vw] py-[0.7vw] border-b border-slate-100 bg-gradient-to-r from-orange-50/60 to-white">
+                <div className="w-[1.8vw] h-[1.8vw] rounded-[0.4vw] bg-gradient-to-br from-orange-600 to-orange-700 flex items-center justify-center flex-shrink-0">
+                  <Wrench className="w-[0.9vw] h-[0.9vw] text-white" />
+                </div>
+                <div>
+                  <h2 className="text-[0.9vw] font-bold text-slate-900">
+                    Service Material Inward SLA
+                  </h2>
+                  <p className="text-[0.7vw] text-gray-800">
+                    Define escalation levels, teams & SLA durations for service material cases
+                  </p>
+                </div>
               </div>
-              <div>
-                <h2 className="text-[0.9vw] font-bold text-slate-900">Employee Management</h2>
-                <p className="text-[0.7vw] text-gray-800">Register and manage employee profiles and departments</p>
-              </div>
+              <ServiceMaterialEscalationSection departments={departments} />
             </div>
-            <EmployeeManagementSection 
-              employees={employees} 
-              setEmployees={setEmployees}
-              departments={departments}
-              setDepartments={setDepartments}
-            />
-          </div>
-        )}
+          )}
 
-        {/* ── Tab: Columns ── */}
-        {activeTab === "columns" && (
-          <div>
-            <div className="flex items-center gap-[0.8vw] px-[1.2vw] py-[0.7vw] border-b border-slate-100 bg-gradient-to-r from-indigo-50/60 to-white">
-              <div className="w-[1.8vw] h-[1.8vw] rounded-[0.4vw] bg-gradient-to-br from-indigo-600 to-indigo-700 flex items-center justify-center flex-shrink-0">
-                <Columns className="w-[0.9vw] h-[0.9vw] text-white" />
+          {/* ── Tab: Employees ── */}
+          {activeTab === "employees" && (
+            <div>
+              <div className="flex items-center gap-[0.8vw] px-[1.2vw] py-[0.7vw] border-b border-slate-100 bg-gradient-to-r from-purple-50 to-white">
+                <div className="w-[1.8vw] h-[1.8vw] rounded-[0.4vw] bg-gradient-to-br from-purple-600 to-purple-700 flex items-center justify-center flex-shrink-0">
+                  <Users className="w-[0.9vw] h-[0.9vw] text-white" />
+                </div>
+                <div>
+                  <h2 className="text-[0.9vw] font-bold text-slate-900">Employee Management</h2>
+                  <p className="text-[0.7vw] text-gray-800">Register and manage employee profiles and departments</p>
+                </div>
               </div>
-              <div>
-                <h2 className="text-[0.9vw] font-bold text-slate-900">
-                  Database Column Visibility
-                </h2>
-                <p className="text-[0.7vw] text-gray-800">
-                  Show or hide columns in the Customer Database table
-                </p>
-              </div>
+              <EmployeeManagementSection 
+                employees={employees} 
+                setEmployees={setEmployees}
+                departments={departments}
+                setDepartments={setDepartments}
+              />
             </div>
-            <ColumnVisibilitySection colVis={colVis} setColVis={setColVis} />
-          </div>
-        )}
-      </div>
+          )}
+
+          {/* ── Tab: Columns ── */}
+          {activeTab === "columns" && (
+            <div>
+              <div className="flex items-center gap-[0.8vw] px-[1.2vw] py-[0.7vw] border-b border-slate-100 bg-gradient-to-r from-indigo-50/60 to-white">
+                <div className="w-[1.8vw] h-[1.8vw] rounded-[0.4vw] bg-gradient-to-br from-indigo-600 to-indigo-700 flex items-center justify-center flex-shrink-0">
+                  <Columns className="w-[0.9vw] h-[0.9vw] text-white" />
+                </div>
+                <div>
+                  <h2 className="text-[0.9vw] font-bold text-slate-900">
+                    Database Column Visibility
+                  </h2>
+                  <p className="text-[0.7vw] text-gray-800">
+                    Show or hide columns in the Customer Database table
+                  </p>
+                </div>
+              </div>
+              <ColumnVisibilitySection colVis={colVis} setColVis={setColVis} />
+            </div>
+          )}
+        </div>
+      )}
     </div>
+
   );
 };
 

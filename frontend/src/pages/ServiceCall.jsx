@@ -6,7 +6,7 @@ import {
   Smartphone, PlusCircle, MinusCircle, UserPlus,
   Phone, FileText, Settings, MapPin, Mail,
   ChevronDown, ChevronUp, ArrowRight, Activity,
-  Shield, Wrench, HelpCircle,
+  Shield, Wrench, HelpCircle, Loader2
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import axios from "axios";
@@ -234,9 +234,9 @@ const buildFullFlow = (entry, supportReqs, fieldVisits, serviceCenterRepairs) =>
         product: pLabel,
       });
     }
-    if (p._productClosure?.closedAt) {
+    if (p._productClosure?.status === "Closed") {
       events.push({
-        time:   p._productClosure.closedAt,
+        time:   p._productClosure.updatedAt || p._productClosure.closedAt || new Date().toISOString(),
         type:   "close",
         person: entry.currentEngineerName,
         dept:   entry.currentDepartment,
@@ -248,12 +248,38 @@ const buildFullFlow = (entry, supportReqs, fieldVisits, serviceCenterRepairs) =>
     }
     if (p._productClosure?.status === "Pending") {
       events.push({
-        time:   p._productClosure.pendingAt || new Date().toISOString(),
+        time:   p._productClosure.updatedAt || p._productClosure.pendingAt || new Date().toISOString(),
         type:   "pending",
         person: entry.currentEngineerName,
         dept:   entry.currentDepartment,
         label:  `${pLabel} Marked Pending`,
         reason: p._productClosure.remarks,
+        scope:  "product",
+        product: pLabel,
+      });
+    }
+
+    if (p._productClosure?.status === "Field Visit Required") {
+      events.push({
+        time:   p._productClosure.updatedAt || new Date().toISOString(),
+        type:   "fieldvisit",
+        person: p._productClosure.assignedTo || entry.currentEngineerName,
+        dept:   "Field",
+        label:  `${pLabel} Field Visit Required`,
+        reason: `Scheduled for: ${p._productClosure.visitDate || "Unknown date"}`,
+        scope:  "product",
+        product: pLabel,
+      });
+    }
+    
+    if (p._supportRequested) {
+      events.push({
+        time:   p._productClosure?.updatedAt || entry.updatedAt || new Date().toISOString(),
+        type:   "support",
+        person: p._supportPersonName || "Support Engineer",
+        dept:   p._currentDepartment || "Support",
+        label:  `${pLabel} Support Requested`,
+        reason: "Assigned for support",
         scope:  "product",
         product: pLabel,
       });
@@ -337,18 +363,108 @@ const buildFullFlow = (entry, supportReqs, fieldVisits, serviceCenterRepairs) =>
 };
 
 // ── Flow Modal ────────────────────────────────────────────────────────────────
-const FlowModal = ({ row, onClose }) => {
-  const callId      = row.id || row.callId;
-  const queue       = lsLoad(ESCALATION_KEY, []);
-  const entry       = queue.find(e => e.callId === callId || e.callNumber === row.callNumber);
-  const supReqs     = lsLoad(SUPPORT_REQ_KEY, []);
-  const fvs         = lsLoad(FIELD_VISIT_KEY, []);
-  const ihs         = lsLoad(INHOUSE_KEY, []);
-  const productCount = entry?.products?.length || row._products?.length || row.products?.length || 0;
+// ── EscalationTimer Sub-component ───────────────────────────────────────────
+const EscalationTimer = ({ target }) => {
+  const [timeLeft, setTimeLeft] = useState("");
+  
+  useEffect(() => {
+    if (!target || target.status === "EXPIRED") {
+      setTimeLeft(target?.status === "EXPIRED" ? "Escalation Chain Ended" : "");
+      return;
+    }
+    
+    const update = () => {
+      const now = Date.now();
+      const diff = target.targetTime - now;
+      if (diff <= 0) {
+        setTimeLeft("Escalating now...");
+        return;
+      }
+      const h = Math.floor(diff / (1000 * 60 * 60));
+      const m = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+      const s = Math.floor((diff % (1000 * 60)) / 1000);
+      setTimeLeft(`${h}h ${m}m ${s}s`);
+    };
+    
+    update();
+    const interval = setInterval(update, 1000);
+    return () => clearInterval(interval);
+  }, [target]);
+  
+  if (!timeLeft) return null;
+  
+  return (
+    <div className="flex items-center gap-[0.8vw] bg-amber-50/80 border border-amber-200 px-[1vw] py-[0.5vw] rounded-[0.5vw] shadow-sm">
+      <div className="p-[0.35vw] bg-amber-100 rounded-full">
+        <Clock className="w-[1.1vw] h-[1.1vw] text-amber-600 animate-pulse" />
+      </div>
+      <div className="flex flex-col">
+        <span className="text-[0.6vw] text-amber-600 font-extrabold uppercase tracking-widest leading-none mb-[0.2vw]">Next Escalation In</span>
+        <span className="text-[1vw] font-mono font-black text-amber-700 leading-none">{timeLeft}</span>
+      </div>
+      {target.dept && (
+        <div className="ml-auto flex flex-col items-end border-l border-amber-200 pl-[1vw]">
+          <span className="text-[0.6vw] text-amber-500 font-extrabold uppercase tracking-widest leading-none mb-[0.2vw]">To Department</span>
+          <span className="text-[0.85vw] font-bold text-slate-700 leading-none">{target.dept}</span>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const FlowModal = ({ row, allFlows, onClose }) => {
+  const entry       = row;
+  const supReqs     = []; // TODO: Fetch these if needed, for now rely on row data
+  const fvs         = [];
+  const ihs         = [];
+  const productCount = entry?.products?.length || 0;
   const [activeTab, setActiveTab] = useState(row._focusProduct != null ? row._focusProduct : "all");
 
   const people = getPeopleFlow(entry);
   const flow   = buildFullFlow(entry, supReqs, fvs, ihs);
+
+  const nextEscalation = useMemo(() => {
+    if (!entry || entry.status === "Resolved" || entry.status === "Closed") return null;
+    
+    const targetProducts = activeTab === "all" ? (entry.products || []) : [entry.products[activeTab]].filter(Boolean);
+    
+    const nextEscalations = targetProducts.map(p => {
+      if (p._resolved || p._productClosure?.status === "Closed") return null;
+      
+      const custDb = lsLoad(CUSTOMER_DB_KEY, []);
+      const custRow = custDb.find(r => r.partyCode === row.partyCode);
+      const partyType = custRow?.partyType || row.customerType || "All";
+      const seg = p.productSegment || "Default";
+      const flowKey = `${partyType}|${seg}`;
+      const flowSteps = allFlows[flowKey] || allFlows[`${partyType}|Default`] || allFlows[partyType] || [];
+      
+      const currentLevel = p._escalationLevel || 0;
+      if (currentLevel >= flowSteps.length) return { status: "EXPIRED" };
+      
+      const levelConfig = flowSteps[currentLevel];
+      if (!levelConfig) return null;
+      
+      const history = p._escalationHistory || [];
+      const lastAssign = history[history.length - 1];
+      // Use the last assignedAt time or the call creation time if no history
+      const startTimeStr = lastAssign?.assignedAt || entry.timestamp || entry.dateTime;
+      const assignedAt = new Date(startTimeStr).getTime();
+      
+      if (isNaN(assignedAt)) return null;
+
+      const durationMs = ((levelConfig.durationHours || 0) * 60 + (levelConfig.durationMins || 0)) * 60 * 1000;
+      const targetTime = assignedAt + durationMs;
+      
+      return { targetTime, dept: levelConfig.dept };
+    }).filter(Boolean);
+    
+    if (nextEscalations.length === 0) return null;
+    
+    const expired = nextEscalations.find(ne => ne.status === "EXPIRED");
+    if (expired) return expired;
+
+    return nextEscalations.sort((a,b) => (a.targetTime || Infinity) - (b.targetTime || Infinity))[0];
+  }, [entry, activeTab, allFlows, row]);
 
   const visibleFlow = activeTab === "all" ? flow : flow.filter(ev => {
     const pLabel = `P${activeTab + 1}:`;
@@ -392,24 +508,32 @@ const FlowModal = ({ row, onClose }) => {
               <X className="w-[1.2vw] h-[1.2vw]" />
             </button>
           </div>
-          {/* Product tabs */}
-          <div className="flex gap-[0.4vw] flex-wrap">
-            <button onClick={() => setActiveTab("all")}
-              className={`px-[0.7vw] py-[0.25vw] rounded-[0.3vw] text-[0.65vw] font-semibold transition-colors cursor-pointer ${activeTab === "all" ? "bg-white text-gray-800" : "bg-white/10 text-gray-300 hover:bg-white/20"}`}>
-              All Products
-            </button>
-            {Array.from({ length: productCount }, (_, pi) => {
-              const p = entry?.products?.[pi];
-              const name = p?.productModel || p?.itemCode || `Product ${pi + 1}`;
-              const cfg  = PROD_STATUS_CFG[getProductStatus(p || {})];
-              return (
-                <button key={pi} onClick={() => setActiveTab(pi)}
-                  className={`flex items-center gap-[0.3vw] px-[0.7vw] py-[0.25vw] rounded-[0.3vw] text-[0.65vw] font-semibold transition-colors cursor-pointer ${activeTab === pi ? "bg-white text-gray-800" : "bg-white/10 text-gray-300 hover:bg-white/20"}`}>
-                  <div className={`w-[0.4vw] h-[0.4vw] rounded-full ${cfg.dot}`} />
-                  P{pi + 1}: {name.length > 18 ? name.slice(0, 16) + "…" : name}
-                </button>
-              );
-            })}
+          {/* Product tabs & Timer */}
+          <div className="flex items-center justify-between gap-[1vw]">
+            <div className="flex gap-[0.4vw] flex-wrap">
+              <button onClick={() => setActiveTab("all")}
+                className={`px-[0.7vw] py-[0.25vw] rounded-[0.3vw] text-[0.65vw] font-semibold transition-colors cursor-pointer ${activeTab === "all" ? "bg-white text-gray-800" : "bg-white/10 text-gray-300 hover:bg-white/20"}`}>
+                All Products
+              </button>
+              {Array.from({ length: productCount }, (_, pi) => {
+                const p = entry?.products?.[pi];
+                const name = p?.productModel || p?.itemCode || `Product ${pi + 1}`;
+                const cfg  = PROD_STATUS_CFG[getProductStatus(p || {})];
+                return (
+                  <button key={pi} onClick={() => setActiveTab(pi)}
+                    className={`flex items-center gap-[0.3vw] px-[0.7vw] py-[0.25vw] rounded-[0.3vw] text-[0.65vw] font-semibold transition-colors cursor-pointer ${activeTab === pi ? "bg-white text-gray-800" : "bg-white/10 text-gray-300 hover:bg-white/20"}`}>
+                    <div className={`w-[0.4vw] h-[0.4vw] rounded-full ${cfg.dot}`} />
+                    P{pi + 1}: {name.length > 18 ? name.slice(0, 16) + "…" : name}
+                  </button>
+                );
+              })}
+            </div>
+
+            {nextEscalation && (
+              <div className="flex-shrink-0 mb-[0.2vw]">
+                <EscalationTimer target={nextEscalation} />
+              </div>
+            )}
           </div>
         </div>
 
@@ -1569,6 +1693,8 @@ export default function ServiceCall() {
   const [employees, setEmployees]       = useState([]);
   const [modes, setModes]               = useState([]);
   const [escalationQueue, setEscalationQueue] = useState([]);
+  const [allFlows, setAllFlows]             = useState({});
+  const [isLoading, setIsLoading]       = useState(true);
 
   const [searchTerm, setSearchTerm]       = useState("");
   const [filterStatus, setFilterStatus]   = useState("All");
@@ -1579,14 +1705,16 @@ export default function ServiceCall() {
 
   useEffect(() => {
     const fetchData = async () => {
+      setIsLoading(true);
       try {
-        const [callsRes, custRes, ptRes, empRes, modesRes, qRes] = await Promise.all([
+        const [callsRes, custRes, ptRes, empRes, modesRes, qRes, flowsRes] = await Promise.all([
           axios.get(`${API_URL}/service-calls`),
           axios.get(`${API_URL}/master/customers`),
           axios.get(`${API_URL}/master/party-types`),
           axios.get(`${API_URL}/auth/employees`),
           axios.get(`${API_URL}/master/settings/${MODES_KEY}`),
-          axios.get(`${API_URL}/service-calls/pending`)
+          axios.get(`${API_URL}/service-calls/pending`),
+          axios.get(`${API_URL}/master/escalation-flows`)
         ]);
         
         setServiceCalls(callsRes.data);
@@ -1594,10 +1722,16 @@ export default function ServiceCall() {
         setPartyTypes(ptRes.data.length ? ptRes.data.map(t => ({...t, id: t._id || t.id})) : [{ id: 1, name: "OEM" }, { id: 2, name: "End Customer" }]);
         setEmployees(empRes.data);
         setModes(modesRes.data || DEFAULT_MODES);
-        // Escalation queue is slightly different - in full-stack we fetch it from the same service-calls endpoint or specific one
-        // For now, let's just use service-calls as the source of truth for the table
+        
+        const flows = {};
+        flowsRes.data.forEach(f => {
+          flows[f.type] = f.steps;
+        });
+        setAllFlows(flows);
       } catch (err) {
         console.error("Fetch failed", err);
+      } finally {
+        setIsLoading(false);
       }
     };
     fetchData();
@@ -1844,7 +1978,16 @@ export default function ServiceCall() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
-                    {paginatedData.length > 0 ? paginatedData.map((row, i) => {
+                    {isLoading ? (
+                      <tr>
+                        <td colSpan={13} className="py-[10vh] text-center">
+                          <div className="flex flex-col items-center justify-center gap-[1vw]">
+                            <Loader2 className="w-[3vw] h-[3vw] animate-spin text-blue-600" />
+                            <span className="text-[1vw] font-bold text-blue-600">Loading Service Calls...</span>
+                          </div>
+                        </td>
+                      </tr>
+                    ) : paginatedData.length > 0 ? paginatedData.map((row, i) => {
                       const sn         = (currentPage - 1) * ITEMS_PER_PAGE + i + 1;
                       const allProducts = (row._products?.length > 0 ? row._products : row.products?.length > 0 ? row.products : [{}]);
                       
@@ -2094,7 +2237,7 @@ export default function ServiceCall() {
       </AnimatePresence>
 
       {/* Flow Modal */}
-      {flowModalRow && <FlowModal row={flowModalRow} onClose={() => setFlowModalRow(null)} />}
+      {flowModalRow && <FlowModal row={flowModalRow} allFlows={allFlows} onClose={() => setFlowModalRow(null)} />}
     </div>
   );
 }
