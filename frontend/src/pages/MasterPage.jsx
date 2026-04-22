@@ -2081,7 +2081,12 @@ const EmployeeManagementSection = ({ employees, setEmployees, departments, setDe
     workingStatus: "Active", password: "", confirmPassword: "", profilePicture: null
   });
 
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
   const openRegModal = (emp = null) => {
+    setShowPassword(false);
+    setShowConfirmPassword(false);
     if (emp) {
       setEditingEmp(emp);
       setRegData({
@@ -2114,33 +2119,47 @@ const EmployeeManagementSection = ({ employees, setEmployees, departments, setDe
 
   const handleRegSubmit = async (e) => {
     e.preventDefault();
-    if (!editingEmp && regData.password !== regData.confirmPassword) {
-      toast("Passwords do not match", "error");
-      return;
+    
+    // Check if passwords match (if password is being set or changed)
+    if (regData.password || regData.confirmPassword) {
+      if (regData.password !== regData.confirmPassword) {
+        toast("Passwords do not match", "error");
+        return;
+      }
     }
+
     try {
       // Clean up empty dates for Mongoose
       const finalData = { ...regData };
       if (!finalData.dob) delete finalData.dob;
       if (!finalData.dateOfJoining) delete finalData.dateOfJoining;
       if (!finalData.ctc) delete finalData.ctc;
+      if (!finalData.password) delete finalData.password;
+      if (!finalData.confirmPassword) delete finalData.confirmPassword;
 
       if (editingEmp) {
         // Update existing
-        const res = await axios.put(`${API_URL}/auth/employees/${editingEmp._id || editingEmp.id}`, finalData);
-        const updatedUser = res.data.user || res.data;
-        setEmployees(employees.map(e => (e?._id === editingEmp._id || e?.id === editingEmp.id) ? updatedUser : e));
+        await axios.put(`${API_URL}/auth/employees/${editingEmp._id || editingEmp.id}`, finalData);
         toast("Employee updated successfully");
       } else {
         // Register new
-        const res = await axios.post(`${API_URL}/auth/register`, finalData);
-        const newUser = res.data.user || res.data;
-        setEmployees([...employees, newUser]);
+        await axios.post(`${API_URL}/auth/register`, finalData);
         toast("Employee registered successfully");
       }
+      
+      // Full refresh from backend to ensure state consistency
+      try {
+        const empRes = await axios.get(`${API_URL}/auth/employees`);
+        setEmployees(empRes.data);
+      } catch (refreshErr) {
+        console.error("Refresh failed:", refreshErr);
+      }
+      
+      // Clear states
       setShowRegModal(false);
       setEditingEmp(null);
     } catch (err) {
+      console.error("Submit error:", err);
       toast(err.response?.data?.message || "Operation failed", "error");
     }
   };
@@ -2384,12 +2403,42 @@ const EmployeeManagementSection = ({ employees, setEmployees, departments, setDe
                   <span className="text-[0.85vw] font-bold text-slate-800 uppercase tracking-wider">Security</span>
                 </div>
                 <div className="space-y-[0.4vw]">
-                  <label className="text-[0.8vw] font-bold text-slate-700 flex items-center gap-[0.4vw]"><Lock className="w-[0.9vw] h-[0.9vw] text-slate-400" /> Password *</label>
-                  <input type="password" required value={regData.password} onChange={e => setRegData({...regData, password: e.target.value})} className="w-full border border-slate-200 p-[0.6vw] rounded-[0.4vw] outline-none focus:ring-2 focus:ring-blue-500/20 text-[0.85vw]" />
+                  <label className="text-[0.8vw] font-bold text-slate-700 flex items-center gap-[0.4vw]"><Lock className="w-[0.9vw] h-[0.9vw] text-slate-400" /> Password {!editingEmp && "*"}</label>
+                  <div className="relative">
+                    <input 
+                      type={showPassword ? "text" : "password"} 
+                      required={!editingEmp}
+                      value={regData.password} 
+                      onChange={e => setRegData({...regData, password: e.target.value})} 
+                      className="w-full border border-slate-200 p-[0.6vw] pr-[2.5vw] rounded-[0.4vw] outline-none focus:ring-2 focus:ring-blue-500/20 text-[0.85vw]" 
+                    />
+                    <button 
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-[0.8vw] top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+                    >
+                      {showPassword ? <EyeOff className="w-[1vw] h-[1vw]" /> : <Eye className="w-[1vw] h-[1vw]" />}
+                    </button>
+                  </div>
                 </div>
                 <div className="space-y-[0.4vw]">
-                  <label className="text-[0.8vw] font-bold text-slate-700 flex items-center gap-[0.4vw]"><Lock className="w-[0.9vw] h-[0.9vw] text-slate-400" /> Confirm Password *</label>
-                  <input type="password" required value={regData.confirmPassword} onChange={e => setRegData({...regData, confirmPassword: e.target.value})} className="w-full border border-slate-200 p-[0.6vw] rounded-[0.4vw] outline-none focus:ring-2 focus:ring-blue-500/20 text-[0.85vw]" />
+                  <label className="text-[0.8vw] font-bold text-slate-700 flex items-center gap-[0.4vw]"><Lock className="w-[0.9vw] h-[0.9vw] text-slate-400" /> Confirm Password {!editingEmp && "*"}</label>
+                  <div className="relative">
+                    <input 
+                      type={showConfirmPassword ? "text" : "password"} 
+                      required={!editingEmp}
+                      value={regData.confirmPassword} 
+                      onChange={e => setRegData({...regData, confirmPassword: e.target.value})} 
+                      className="w-full border border-slate-200 p-[0.6vw] pr-[2.5vw] rounded-[0.4vw] outline-none focus:ring-2 focus:ring-blue-500/20 text-[0.85vw]" 
+                    />
+                    <button 
+                      type="button"
+                      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                      className="absolute right-[0.8vw] top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+                    >
+                      {showConfirmPassword ? <EyeOff className="w-[1vw] h-[1vw]" /> : <Eye className="w-[1vw] h-[1vw]" />}
+                    </button>
+                  </div>
                 </div>
                 
                 <div className="col-span-2 pt-[1.5vw] mt-[0.5vw] border-t border-slate-100 flex justify-end gap-[0.8vw]">

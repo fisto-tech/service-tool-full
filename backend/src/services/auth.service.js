@@ -105,8 +105,15 @@ const updateUser = async (id, userData) => {
       userId: updatedUser.userId,
       email: updatedUser.email,
       phoneNumber: updatedUser.phoneNumber,
+      dob: updatedUser.dob,
+      gender: updatedUser.gender,
       role: updatedUser.role,
       department: updatedUser.department,
+      designation: updatedUser.designation,
+      ctc: updatedUser.ctc,
+      dateOfJoining: updatedUser.dateOfJoining,
+      workingStatus: updatedUser.workingStatus,
+      profilePicture: updatedUser.profilePicture,
       token: generateToken(updatedUser._id),
     };
   } else {
